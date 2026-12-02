@@ -2,7 +2,9 @@
 # Any change after the first baseline run is a new spec_version, re-run on every model, and recorded in
 # `changes` below with its reason.
 spec_version: 1
-changes: []
+changes:
+  - {before_baseline: true, what: "sw_syllables items exclude words has_consonant_cluster flags",
+     why: "the split of loanword clusters (da-kta-ri) is a convention of soma_buddy/kiswahili.py, not settled Kiswahili"}
 
 # ---------------------------------------------------------------------------------------------------------------
 # 1. Models and how they are prompted. Base and trained models get exactly the same prompt and sampling.
@@ -70,6 +72,7 @@ skills:
   sw_syllables:
     item: mode=sound; a Kiswahili story word; the child asks how to split it into syllables
     gold: soma_buddy/kiswahili.py syllabify(word), rule-based, with unit tests
+    words: words that has_consonant_cluster flags (loanword clusters such as daktari) are never items
     pass: the first run of syllables in the reply (separated by "-", ".", "·" or spaces) whose concatenation equals
       the word, case-folded, equals gold exactly
   comprehension:
