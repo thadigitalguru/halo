@@ -1,0 +1,132 @@
+"""Score one model on Soma Buddy eval items: render, generate, cut the final answer, apply eval_spec.yaml's rules.
+
+python -m soma_buddy.eval --model <hub id> --items <items.jsonl> --seed 0 --report_to=none --output_dir <dir>
+"""
+
+import argparse
+import json
+import logging
+from collections import defaultdict
+from pathlib import Path
+
+from transformers import AutoConfig, AutoTokenizer
+
+from soma_buddy.backends import CompletionsBackend, TransformersBackend
+from soma_buddy.bootstrap import pass_rate_ci
+from soma_buddy.prompts import extract_answer, load_spec, render_prompt, require_family
+from soma_buddy.scoring import score_item
+
+logger = logging.getLogger(__name__)
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", required=True, help="Hub id or local path")
+    parser.add_argument("--revision", default=None, help="defaults to the revision eval_spec.yaml pins for --model")
+    parser.add_argument("--items", required=True, type=Path, help="items jsonl")
+    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--output_dir", required=True, type=Path)
+    parser.add_argument("--report_to", required=True, choices=["none"])
+    parser.add_argument("--backend", choices=["transformers", "vllm"], default="transformers")
+    parser.add_argument("--endpoint", default="http://localhost:8000/v1", help="vLLM server, --backend vllm only")
+    parser.add_argument("--temperature", type=float, default=None, help="defaults to the spec's sampling")
+    parser.add_argument("--batch_size", type=int, default=16)
+    parser.add_argument("--concurrency", type=int, default=32)
+    stage = parser.add_mutually_exclusive_group()
+    stage.add_argument("--generate_only", action="store_true")
+    stage.add_argument("--score_only", action="store_true", help="re-score generations.jsonl in --output_dir")
+    return parser.parse_args(argv)
+
+
+def resolve_revision(model: str, revision: str | None) -> str | None:
+    if revision is not None:
+        return revision
+    pinned = {entry["id"]: entry["revision"] for entry in load_spec()["models"].values() if entry.get("id")}
+    return pinned.get(model)
+
+
+def validate_output_dir(path: Path) -> Path:
+    """Resolve the directory; raises ValueError when it lies inside the repository, which the rerun rules forbid."""
+    resolved = path.resolve()
+    if resolved == REPO_ROOT or REPO_ROOT in resolved.parents:
+        raise ValueError(f"--output_dir {resolved} is inside the repository; write outputs outside it")
+    return resolved
+
+
+def generate(args: argparse.Namespace, items: list[dict], revision: str | None) -> list[dict]:
+    model_type = AutoConfig.from_pretrained(args.model, revision=revision).model_type
+    family = require_family(model_type)
+    tokenizer = AutoTokenizer.from_pretrained(args.model, revision=revision)
+    temperature = load_spec()["prompting"]["sampling"]["temperature"] if args.temperature is None else args.temperature
+    prompts = [render_prompt(tokenizer, item, family) for item in items]
+    if args.backend == "transformers":
+        backend = TransformersBackend(args.model, revision, args.batch_size)
+    else:
+        backend = CompletionsBackend(args.endpoint, args.model, args.concurrency)
+    raws = backend.generate(tokenizer, prompts, family["stop"], family["max_tokens"], temperature, args.seed)
+    return [
+        {
+            "item_id": item["id"],
+            "kind": item["skill"],
+            "model": args.model,
+            "revision": revision,
+            "model_type": model_type,
+            "backend": args.backend,
+            "seed": args.seed,
+            "temperature": temperature,
+            "prompt": prompt,
+            "raw": raw,
+            "reply": extract_answer(raw, family),
+        }
+        for item, prompt, raw in zip(items, prompts, raws, strict=True)
+    ]
+
+
+def summarize(verdicts: list[dict]) -> dict:
+    """Per-skill pass rate with its 95% bootstrap CI over items; judge-scored skills are listed as pending."""
+    by_skill, pending = defaultdict(list), set()
+    for row in verdicts:
+        for skill, verdict in row["verdicts"].items():
+            if verdict is None:
+                pending.add(skill)
+            else:
+                by_skill[skill].append(verdict)
+    skills = {}
+    for skill, values in sorted(by_skill.items()):
+        rate, low, high = pass_rate_ci(values)
+        skills[skill] = {"pass_rate": rate, "ci95": [low, high], "n": len(values)}
+    pending |= {"tone"}
+    return {
+        "skills": skills,
+        "pending_judge": sorted(pending),
+        "headline_partial": sum(s["pass_rate"] for s in skills.values()) / len(skills),
+        "headline_note": "mean of the deterministic skills only; the full headline waits for the calibrated judge",
+    }
+
+
+def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    args = parse_args(argv)
+    out = validate_output_dir(args.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    items = [json.loads(line) for line in args.items.read_text().splitlines() if line.strip()]
+    generations_path = out / "generations.jsonl"
+    if args.score_only:
+        rows = [json.loads(line) for line in generations_path.read_text().splitlines()]
+    else:
+        rows = generate(args, items, resolve_revision(args.model, args.revision))
+        generations_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+        logger.info("wrote %d generations to %s", len(rows), generations_path)
+        if args.generate_only:
+            return
+    by_id = {item["id"]: item for item in items}
+    verdicts = [{"item_id": r["item_id"], "verdicts": score_item(by_id[r["item_id"]], r["reply"])} for r in rows]
+    (out / "verdicts.jsonl").write_text("".join(json.dumps(v) + "\n" for v in verdicts))
+    summary = summarize(verdicts) | {"model": rows[0]["model"], "seed": rows[0]["seed"], "n_items": len(rows)}
+    (out / "scores.json").write_text(json.dumps(summary, indent=2))
+    logger.info("scores: %s", json.dumps(summary["skills"]))
+
+
+if __name__ == "__main__":
+    main()
