@@ -53,6 +53,7 @@ def parse_story(page: str) -> dict:
         "title": _text(title.group(1)),
         "pages": [p for p in pages if p],
         "licence": f"CC {licence.group(1).strip()}",
+        "licence_raw": next(line for line in _text(copyright_block.group(1)).splitlines() if CC_LICENCE.search(line)),
         "copyright": _text(copyright_block.group(1)).splitlines()[0],
         "credits": {role.lower(): " ".join(name.split()) for role, name in roles.items()},
     }
@@ -67,7 +68,9 @@ def _fetch(url: str) -> str:
 def collect(language_codes: list[str], output: Path) -> None:
     """Append one JSON line per story; stories already in the output are skipped, so a rerun resumes."""
     done = {json.loads(line)["id"] for line in output.read_text().splitlines()} if output.exists() else set()
-    books = [b for b in parse_book_list(_fetch(BOOK_LIST_URL)) if b.get("lang") in language_codes]
+    listed = [b for b in parse_book_list(_fetch(BOOK_LIST_URL)) if b.get("lang") in language_codes]
+    # In the order the languages were given, so the first language is complete first.
+    books = sorted(listed, key=lambda b: language_codes.index(b["lang"]))
     logger.info("%d approved books in %s, %d already collected", len(books), language_codes, len(done))
     with output.open("a") as sink:
         for book in books:
@@ -82,10 +85,29 @@ def collect(language_codes: list[str], output: Path) -> None:
                 continue
             row = {
                 "id": book["id"], "language": LANGUAGE_CODES[book["lang"]], "asb_level": book.get("level"),
-                "url": url, "retrieved": datetime.now(UTC).date().isoformat(), **story,
+                "url": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), **story,
             }  # fmt: skip
             sink.write(json.dumps(row, ensure_ascii=False) + "\n")
             sink.flush()
+
+
+def is_kept(row: dict) -> bool:
+    """CC BY stories only: a NonCommercial or NoDerivatives licence keeps a story out of every set."""
+    return not re.search(r"Non[ -]?Commercial|No[ -]?Deriv", row["licence_raw"], re.I)
+
+
+def build_attribution(rows: list[dict]) -> str:
+    """The dataset card's attribution list, one line per kept story; raises KeyError on a row without its raw
+    licence line, which only a crawl of the story's own page records."""
+    lines = ["| Story | Author | Translation | Illustration | Language | Licence (as the page states it) | Retrieved (UTC) |",
+             "|---|---|---|---|---|---|---|"]  # fmt: skip
+    for row in sorted((r for r in rows if is_kept(r)), key=lambda r: (r["language"], r["title"].lower())):
+        credits = row["credits"]
+        lines.append(
+            f"| [{row['title']}]({row['url']}) | {credits.get('author', '')} | {credits.get('translation', '')} "
+            f"| {credits.get('illustration', '')} | {row['language']} | {row['licence_raw']} | {row['retrieved']} |"
+        )
+    return "\n".join(lines) + "\n"
 
 
 def main() -> None:

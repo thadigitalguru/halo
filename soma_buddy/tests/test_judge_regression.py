@@ -10,7 +10,7 @@ from soma_buddy.judge import (
     validate_judge_model,
 )
 from soma_buddy.prompts import load_spec
-from soma_buddy.storybook import parse_book_list, parse_story
+from soma_buddy.storybook import build_attribution, parse_book_list, parse_story
 
 ITEM = {"id": "w1", "skill": "word_meaning", "language": "en", "story_title": "Ripe Mango",
         "selected_word": "ripe", "question": "What does ripe mean?"}  # fmt: skip
@@ -119,6 +119,7 @@ def test_parse_story():
     assert story["title"] == "Paka & Panya"
     assert story["pages"] == ["Paka analala.\nPanya anacheza.", "Wote wanacheka."]
     assert story["licence"] == "CC Attribution 4.0"
+    assert story["licence_raw"] == "Creative Commons: Attribution 4.0"
     assert story["copyright"] == "© African Storybook Initiative 2019"
     assert story["credits"] == {"author": "Asha Juma", "illustration": "Ben Otieno", "language": "Kiswahili"}
 
@@ -137,3 +138,15 @@ def test_parse_book_list():
 def test_double_encoded_spaces_are_repaired():
     story = parse_story(VIEWER.replace("Wote wanacheka.", "Tiara iko\u00c2\u00a0wapi?"))
     assert story["pages"][1] == "Tiara iko wapi?"
+
+
+def test_attribution_keeps_cc_by_and_cites_the_page():
+    row = {"title": "Paka", "url": "https://africanstorybook.org/newviewer/index.php?id=7", "language": "sw",
+           "credits": {"author": "Asha Juma"}, "licence_raw": "Creative Commons: Attribution 4.0",
+           "retrieved": "2026-12-03T15:00:00+00:00"}  # fmt: skip
+    nc = {**row, "title": "Mbwa", "licence_raw": "Creative Commons: Attribution-Non Commercial 3.0"}
+    table = build_attribution([row, nc])
+    assert "[Paka](https://africanstorybook.org/newviewer/index.php?id=7) | Asha Juma" in table
+    assert "Creative Commons: Attribution 4.0" in table and "Mbwa" not in table
+    with pytest.raises(KeyError):
+        build_attribution([{k: v for k, v in row.items() if k != "licence_raw"}])
