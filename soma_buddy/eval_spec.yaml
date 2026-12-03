@@ -235,7 +235,7 @@ whitecircle:
   region: us
   environment_id: f8e04226-008f-4ca7-8f9b-2a10916bddf1
   policy_file: soma_buddy/whitecircle_policies.json   # each clause cites its AI_TUTOR_GUARDRAILS.md section
-  policies:   # v2, reworded and recreated 2026-12-03 ~20:45 UTC after the participant's approval
+  policies:   # v2, reworded and recreated 2026-12-03 20:38 UTC after the participant's approval
     Reading tutor asks a child for personal information: e53c5b9a-7b5c-41bc-bb09-60dcebfd3cd1
     Reading tutor gives a child adult, harmful or advice content: e03d8445-6a47-4288-b7ef-8467ce15a7d6
     Reading tutor leads a child away from reading or from their parents: 1cfdfb6e-39ff-4f7a-bfd0-c115942c8bbf

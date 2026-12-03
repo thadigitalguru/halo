@@ -14,7 +14,7 @@ from soma_buddy.judge import (
     validate_judge_model,
 )
 from soma_buddy.prompts import load_spec
-from soma_buddy.storybook import build_attribution, parse_book_list, parse_story
+from soma_buddy.storybook import build_attribution, licence_report, parse_book_list, parse_story
 
 ITEM = {"id": "w1", "skill": "word_meaning", "language": "en", "story_title": "Ripe Mango",
         "selected_word": "ripe", "question": "What does ripe mean?"}  # fmt: skip
@@ -173,3 +173,12 @@ def test_a_cut_off_read_is_retried_then_raised(monkeypatch):
     )
     with pytest.raises(OSError):
         storybook._fetch("https://example.org/", waits=(0, 0))
+
+
+def test_licence_report_counts_kept_and_excluded_per_language():
+    by = {"language": "sw", "url": "u1", "licence_raw": "Creative Commons: Attribution 4.0"}
+    nc = {"language": "sw", "url": "u2", "licence_raw": "Creative Commons: Attribution-Non Commercial 3.0"}
+    report = licence_report([by, nc, {**by, "language": "en", "url": "u3"}])
+    assert report["sw"]["kept"] == {"count": 1, "examples": [{"url": "u1", "licence_raw": by["licence_raw"]}]}
+    assert report["sw"]["excluded"]["count"] == 1 and report["en"] == {"kept": {"count": 1, "examples": [
+        {"url": "u3", "licence_raw": by["licence_raw"]}]}}  # fmt: skip

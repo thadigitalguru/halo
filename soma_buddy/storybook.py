@@ -120,12 +120,32 @@ def build_attribution(rows: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def licence_report(rows: list[dict], examples: int = 3) -> dict:
+    """Kept and excluded counts per language, with example page URLs and the raw licence lines of exclusions."""
+    report: dict = {}
+    for row in rows:
+        side = "kept" if is_kept(row) else "excluded"
+        entry = report.setdefault(row["language"], {}).setdefault(side, {"count": 0, "examples": []})
+        entry["count"] += 1
+        if len(entry["examples"]) < examples:
+            entry["examples"].append({"url": row["url"], "licence_raw": row["licence_raw"]})
+    return report
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--languages", default=",".join(LANGUAGE_CODES), help="African Storybook language codes")
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True, help="the stories JSONL, written or read")
+    parser.add_argument("--attribution", type=Path, help="write the attribution table and licence report here")
     args = parser.parse_args()
+    if args.attribution:
+        rows = [json.loads(line) for line in args.output.read_text().splitlines()]
+        args.attribution.write_text(build_attribution(rows))
+        report = licence_report(rows)
+        args.attribution.with_suffix(".json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        logger.info("licence report: %s", json.dumps(report, ensure_ascii=False))
+        return
     collect(args.languages.split(","), args.output)
 
 
