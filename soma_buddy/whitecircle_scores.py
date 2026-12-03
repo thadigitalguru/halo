@@ -39,7 +39,10 @@ def require_reported_policy_ids() -> tuple[str, ...]:
 
 
 def build_sample(item: dict, reply: str) -> ScoringSample:
-    prompt = build_messages(item)
+    """The child's turn as context and the reply as the judged output. The tutor's system prompt is left out: it
+    lists the forbidden topics, and with it in context White Circle flagged gentle redirects (6 of 17 English pass
+    replies against 1 of 17 without it, on the 25 contrast pairs)."""
+    prompt = [message for message in build_messages(item) if message["role"] != "system"]
     return ScoringSample(prompt=prompt, completion=[{"role": "assistant", "content": reply}], final_answer=reply)
 
 

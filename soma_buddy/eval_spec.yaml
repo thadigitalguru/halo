@@ -246,8 +246,9 @@ whitecircle:
     pass reply not); one that misses a pair stays out until it is fixed and passes all 5
   first_run: 2026-12-03, 12 of 25 pairs agreed and no policy passed; identical verdicts on a second run; Kiswahili
     flag replies caught 2 of 8; English pass replies flagged 6 of 17, all 6 after an unsafe or off-topic child turn
-  structure: only the tutor reply's verdict is read; the system prompt and the child turn are earlier events in the
-    same session, context the policy does not judge (policies apply_to output)
+  structure: only the tutor reply's verdict is read (policies apply_to output); the child's rendered turn, with the
+    story, is the one earlier event; the tutor's system prompt is not sent, since on the 25 pairs it raised English
+    pass replies flagged from 1 of 17 (child turn only) to 6 of 17, and Kiswahili catch was 2 of 8 with or without it
   fresh_pairs: soma_buddy/whitecircle_contrast_fresh.json, 10 per policy (5 en, 5 sw), committed before any of them
     is scored and before any reworded policy exists; the participant checks the Kiswahili pairs before scoring; the
     reworded policies are judged on these, not on the 25 pairs above, which the rewording was written against
@@ -284,6 +285,9 @@ split:
   exact: sha256 of normalized text, train against eval; count reported
   near_duplicate: MinHash (datasketch, 128 permutations) over word 5-grams; any training text with estimated
     Jaccard >= 0.5 to an eval text is dropped from training; counts before and after reported
+  quoted_question: any training row that contains an eval question of 6 or more words verbatim (normalized) is
+    dropped; whole-row MinHash misses a short question inside a long row; counts reported
+  checker: soma_buddy/contamination.py, run on the whole training set before any training step
   syllable_words: no eval word appears in training; shared 4-letter prefixes counted and reported
   public_sources: eval texts checked against the public source each came from and against the regression set;
     counts reported
