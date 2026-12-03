@@ -21,6 +21,9 @@ plan:
       pilot_parity:
         cap_usd: 25  # enforced: the orchestrator cancels every unfinished part once its metered spend reaches it
         estimate_usd: 18
+        metered_usd: 3.80  # measured by the orchestrator, spawn to end of each part, x overhead_factor: an upper
+                           # bound; Modal's billing figure replaces it once the report covers 22:00-23:00 UTC
+        measured: 12 parts in parallel, 7.5 min wall; 1,926 GPU-seconds inside the parts (73-285 s each)
         basis: 9 transformers parts (3 tracks x 3 seeds, 140 items) plus a temperature-0 pass on each seed-0 part,
           and 3 vLLM parity parts, on one H200 each; ~15 min per part is an estimate from the load check's
           50-70 s on a few items
@@ -38,9 +41,12 @@ plan:
         estimate_usd: 12
         basis: documented ~17,206 tok/s/GPU at 64k on B300; SFT plus DPO on one H200 (0.45x B300, an estimate)
       final_eval:
-        estimate_usd: 45
-        basis: base and trained model for every track, 3 seeds, final items; corrected from the pilot's measured
-          cost per item, the most uncertain line
+        estimate_usd: 20  # corrected 2026-12-03 from 45 after the pilot
+        basis: the pilot cost $3.80 metered for 24 settings of 140 items, ~$0.16 a setting with cold starts;
+          the final set is ~580 items (4 x 100 deterministic + 3 x 60 judge), ~4.1x the pilot, and needs 18
+          settings (3 tracks x base and trained x 3 seeds), ~$12, plus the local judge, an estimate
+    unallocated_usd: 46.2  # freed by the pilot (25 - 3.80) and final_eval (45 - 20); assigned only with the
+                           # participant's yes at a training launch
     overflow: Hugging Face Jobs offers H200 (1, 2, 4 or 8 GPUs) at $5.00 per GPU-hour, no H100 or B200; the
       account's credit balance is not visible through the API. The AWS keys in the agent's environment are
       rejected, so AWS credits were not checked
@@ -89,7 +95,15 @@ backends:
   parity: on the pilot items, (a) at temperature 0, per-item agreement of the scored verdicts between the two
     backends, and (b) at temperature 0.2, each backend's pass rate per skill lies within the other's 95% paired
     bootstrap CI; results recorded under parity_result
-  parity_result: ""
+  parity_result:
+    run: 20261203T223437Z-pilot-c705504e (runs dataset), Modal app ap-T49ibFbKDTQ5pWYsU4kAwD, all 140 pilot items
+      before the participant's review
+    a_verdict_agreement_t0: {ft-gemma: 212/220, ft-gpt-oss: 202/220, ft-hf: 214/220}
+    identical_replies_t0: {ft-gemma: 80/140, ft-gpt-oss: 53/140, ft-hf: 78/140}
+    rendered_prompts_identical: 140/140 on every track
+    b_within_ci_t02: {ft-gemma: 14/15, ft-gpt-oss: 13/15, ft-hf: 13/15}
+    b_caveat: provisional; checked against each run's own bootstrap CI, not the paired bootstrap named above, and
+      several misses are a rate of 1.0 whose CI is [1, 1]; redone on the reviewed items with the paired bootstrap
 serving:
   image: public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0
   digest: sha256:d52223b873a9e58f281591b1fb1f149d8fd5a75da2ed44ddb6cf18c729f930db
