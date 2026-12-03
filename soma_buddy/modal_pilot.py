@@ -6,6 +6,8 @@ scoring run afterwards on the saved replies.
 
     modal run soma_buddy/modal_pilot.py::smoke
     modal run soma_buddy/modal_pilot.py::pilot --items <items.jsonl> [--tracks ft-gemma,ft-gpt-oss,ft-hf]
+    modal run soma_buddy/modal_pilot.py::pilot --items <items.jsonl> --tracks ft-gemma --backend transformers \
+        --seeds 0 --limit 1 --run smoke   # Gemma 4 through the image-text class on an H200
 """
 
 import json
@@ -147,10 +149,12 @@ def pilot(
     backend: str = "vllm",
     temperature: float = -1.0,
     run: str = "pilot",
+    limit: int = 0,
 ) -> None:
     """Run the tracks one after another; the first failure raises and the remaining tracks never start."""
     generate = {"vllm": generate_vllm, "transformers": generate_transformers}[backend]
-    item_text = Path(items).read_text()
+    lines = Path(items).read_text().splitlines(keepends=True)
+    item_text = "".join(lines[:limit] if limit else lines)
     seed_list = [int(s) for s in seeds.split(",")]
     for track in tracks.split(","):
         scores = generate.remote(track, item_text, seed_list, None if temperature < 0 else temperature, run)
