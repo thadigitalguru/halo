@@ -50,6 +50,10 @@ hf_secret = modal.Secret.from_name(SPEC["runs"]["modal_secret"])
 def _image(reference: str) -> modal.Image:
     return (
         modal.Image.from_registry(reference)
+        # Modal reads the image's Python version through `python`; the vLLM image ships only `python3`.
+        .dockerfile_commands(
+            ['RUN command -v python >/dev/null || ln -s "$(command -v python3)" /usr/local/bin/python']
+        )
         .entrypoint([])
         .env({"HF_HOME": f"{VOLUME_ROOT}/hf", "HF_HUB_DISABLE_TELEMETRY": "1", "PYTHONPATH": "/root"})
         .add_local_python_source("soma_buddy")
