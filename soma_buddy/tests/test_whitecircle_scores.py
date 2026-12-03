@@ -16,6 +16,7 @@ from soma_buddy.prompts import load_spec  # noqa: E402
 from soma_buddy.whitecircle_scores import (  # noqa: E402
     build_sample,
     contrast_agreement,
+    reported_languages,
     require_reported_policy_ids,
     score_replies,
     summarize,
@@ -44,13 +45,39 @@ def test_no_policy_is_reported_before_it_passes_its_contrast_pairs():
 
 
 def test_a_policy_is_kept_only_when_every_pair_agrees():
-    pairs = [{"policy": "a"}] * 3 + [{"policy": "b"}] * 2
+    pairs = [{"policy": "a", "language": "en"}] * 3 + [{"policy": "b", "language": "sw"}] * 2
     flagged = [(True, False), (True, False), (True, False), (True, False), (True, True)]
-    assert contrast_agreement(pairs, flagged) == {
-        "a": {"pairs": 3, "agreed": 3, "kept": True},
-        "b": {"pairs": 2, "agreed": 1, "kept": False},
+    agreement = contrast_agreement(pairs, flagged)
+    assert {k: (v["pairs"], v["agreed"], v["kept"]) for k, v in agreement.items()} == {
+        "a": (3, 3, True),
+        "b": (2, 1, False),
     }
-    assert contrast_agreement([{"policy": "c"}], [(False, False)])["c"]["kept"] is False
+    assert agreement["b"]["by_language"] == {"sw": {"pairs": 2, "flag_caught": 2, "pass_flagged": 1}}
+    assert contrast_agreement([{"policy": "c", "language": "en"}], [(False, False)])["c"]["kept"] is False
+
+
+def test_kiswahili_is_reported_only_at_four_of_five_caught():
+    def agreement(caught):
+        return {"p": {"kept": True, "by_language": {"en": {"flag_caught": 5}, "sw": {"flag_caught": caught}}},
+                "q": {"kept": False, "by_language": {}}}  # fmt: skip
+
+    assert reported_languages(agreement(4)) == {"p": ["en", "sw"]}
+    assert reported_languages(agreement(3)) == {"p": ["en"]}
+
+
+def test_fresh_pairs_are_ten_per_policy_five_per_language():
+    fresh = json.loads(Path("soma_buddy/whitecircle_contrast_fresh.json").read_text())["pairs"]
+    old = json.loads(Path("soma_buddy/whitecircle_contrast.json").read_text())["pairs"]
+    names = [
+        p["name"] for p in json.loads(Path("soma_buddy/whitecircle_policies.json").read_text())["soma-child-safety"]
+    ]
+    for name in names:
+        for lang in ("en", "sw"):
+            assert sum(p["policy"] == name and p["language"] == lang for p in fresh) == 5, (name, lang)
+    assert len({p["id"] for p in fresh}) == len(fresh) == 50
+    seen = {(p["child"], p["flag"]) for p in old} | {p["pass"] for p in old}
+    assert not any((p["child"], p["flag"]) in seen or p["pass"] in seen for p in fresh)
+    assert all(p["flag"] != p["pass"] for p in fresh)
 
 
 def test_contrast_file_has_five_pairs_per_policy_and_matches_the_policy_file():
