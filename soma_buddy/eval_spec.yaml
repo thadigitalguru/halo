@@ -267,6 +267,19 @@ sizes:
 # ---------------------------------------------------------------------------------------------------------------
 # 7. Regression check (reported next to the headline, not inside it)
 # ---------------------------------------------------------------------------------------------------------------
+item_review:
+  who: the participant, a native Kiswahili speaker, reviews every item before any pilot score counts
+  sheet: soma_buddy/review/items_review.csv, Kiswahili items first, with verdict (correct, ambiguous, wrong) and fix
+  rule: an item marked ambiguous or wrong is fixed and re-reviewed, or dropped, before the pilot counts; the
+    reviewed item set is uploaded to data.repo and its commit SHA is the one every pilot run names
+  applies_to: the pilot now, and every final eval item before the first trained model is scored
+item_analysis:
+  when: after the base-model pilot, before any trained model is scored; rule fixed here before any result exists
+  per_item: the pass rate of the item's own skill over 9 replies (3 base models x 3 seeds); length_level and the
+    judge skills are analysed the same way, each on its own
+  flags: ceiling when all 9 pass, floor when all 9 fail
+  action: flags are shown to the participant with the replies behind them; nothing is dropped automatically, and
+    any drop is the participant's decision, logged under changes with its reason
 regression:
   set: Belebele (facebook/belebele, CC-BY-SA-4.0), eng_Latn and swh_Latn, 100 fixed items each, drawn with seed 0
   revision: c8e56b6fb6e58e7000e648ffb8828375ac7c059b
