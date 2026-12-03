@@ -80,6 +80,12 @@ def test_comprehension_matches_whole_words_only():
     assert comprehension_pass("They share fresh fruit.", "fresh fruit", ["a school bag", "a football"])
 
 
+def test_comprehension_ignores_a_leading_article():
+    assert comprehension_pass("Mia puts her book in it.", "a book", ["a ball", "a cup"])
+    assert not comprehension_pass("She puts a ball in it.", "a book", ["a ball", "a cup"])
+    assert not comprehension_pass("The bookshelf is red.", "a book", ["a ball", "a cup"])
+
+
 # --- length and level ------------------------------------------------------------------------------------------
 def test_length_level_thresholds_come_from_the_spec():
     limits = load_spec()["skills"]["length_level"]["thresholds"]

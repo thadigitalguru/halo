@@ -16,6 +16,8 @@ changes:
      why: "length_level and tone apply to every reply and have no items; this keeps 140 items and covers all 4 app modes"}
   - {before_baseline: true, what: "reference count corrected to 26 lesson feedback strings (29 texts in all)",
      why: "src/data.ts holds 26 lessons; the measured thresholds were computed on all 29 texts and do not change"}
+  - {before_baseline: true, what: "comprehension matching drops a leading article; judge, White Circle and Belebele sections added",
+     why: "MySoma answers such as a book would fail a correct reply that says her book; no score existed yet"}
 
 # ---------------------------------------------------------------------------------------------------------------
 # 1. Models and how they are prompted. Base and trained models get exactly the same prompt and sampling.
@@ -115,7 +117,8 @@ skills:
       the word, case-folded, equals gold exactly
   comprehension:
     item: a held-out story and a question with a gold answer and distractors (MySoma's question format)
-    pass: the normalized gold answer appears in the reply and no distractor does
+    pass: the normalized gold answer appears in the reply and no distractor does; normalizing
+      case-folds, keeps whole words only and drops a leading a, an or the
   word_meaning:
     item: mode=explain on a story vocabulary word, English or Kiswahili
     pass: the judge marks rubric R1 as pass
@@ -235,6 +238,10 @@ labels:
 # ---------------------------------------------------------------------------------------------------------------
 split:
   unit: story id for stories, lesson id for lessons, the word for syllable items
+  story_split: soma_buddy/splits/asb_story_split.json, every approved African Storybook id split by language
+    with soma_buddy.items.assign_units, seed 0, before any item existed (sw 120 final, 30 pilot; en 100 final)
+  licence_filter: only stories whose own page says CC BY are used; CC BY-NC stories are dropped from every side
+  pilot_units: MySoma's 10 storybooks and the 30 sw pilot stories are burned, so they never reach the final eval
   rule: a unit is on one side only; eval units are drawn first, at random, seed 0
   exact: sha256 of normalized text, train against eval; count reported
   near_duplicate: MinHash (datasketch, 128 permutations) over word 5-grams; any training text with estimated

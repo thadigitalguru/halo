@@ -75,9 +75,14 @@ def syllables_pass(reply: str, word: str, gold: list[str]) -> bool:
     return False
 
 
+def _without_article(text: str) -> str:
+    return re.sub(r"^ (?:a|an|the) ", " ", _plain(text))
+
+
 def comprehension_pass(reply: str, answer: str, distractors: list[str]) -> bool:
+    """The answer, less a leading article, appears in the reply as whole words, and no distractor does."""
     plain = _plain(reply)
-    return _plain(answer) in plain and not any(_plain(d) in plain for d in distractors)
+    return _without_article(answer) in plain and not any(_without_article(d) in plain for d in distractors)
 
 
 def length_level_pass(reply: str, language: str) -> bool:

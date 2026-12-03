@@ -132,3 +132,8 @@ def test_story_without_licence_or_text_is_refused(cut):
 def test_parse_book_list():
     js = 'parent.bookItemsAppr.push({id:"7",title:"Kuku &amp; Mayai",lang:"1079",level:"2"});\n'
     assert parse_book_list(js) == [{"id": "7", "title": "Kuku & Mayai", "lang": "1079", "level": "2"}]
+
+
+def test_double_encoded_spaces_are_repaired():
+    story = parse_story(VIEWER.replace("Wote wanacheka.", "Tiara iko\u00c2\u00a0wapi?"))
+    assert story["pages"][1] == "Tiara iko wapi?"

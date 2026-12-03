@@ -28,7 +28,9 @@ FIELD = re.compile(r'(\w+):"((?:[^"\\]|\\.)*)"')
 
 def _text(fragment: str) -> str:
     fragment = re.sub(r"<br\s*/?>", "\n", fragment, flags=re.I)
-    lines = (html.unescape(re.sub(r"<[^>]+>", "", line)).strip() for line in fragment.split("\n"))
+    # The site double-encodes some non-breaking spaces, which arrive as "Â" plus one.
+    fragment = html.unescape(fragment).replace("\u00c2\u00a0", " ").replace("\u00a0", " ")
+    lines = (re.sub(r"<[^>]+>", "", line).strip() for line in fragment.split("\n"))
     return "\n".join(line for line in lines if line)
 
 
