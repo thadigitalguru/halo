@@ -47,10 +47,14 @@ def build_messages(item: dict) -> list[dict]:
     return [{"role": "system", "content": prompting["system_prompt"]}, {"role": "user", "content": user}]
 
 
-def render_prompt(tokenizer, item: dict, family: dict) -> str:
+def render_messages(tokenizer, messages: list[dict], family: dict) -> str:
     return tokenizer.apply_chat_template(
-        build_messages(item), tokenize=False, add_generation_prompt=True, **family["template_kwargs"]
+        messages, tokenize=False, add_generation_prompt=True, **family["template_kwargs"]
     )
+
+
+def render_prompt(tokenizer, item: dict, family: dict) -> str:
+    return render_messages(tokenizer, build_messages(item), family)
 
 
 def extract_answer(raw: str, family: dict) -> str:

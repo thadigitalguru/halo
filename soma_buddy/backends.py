@@ -2,6 +2,7 @@
 with special tokens kept, so prompt rendering and answer extraction stay outside them.
 """
 
+import gc
 import json
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,12 @@ class TransformersBackend:
         self.model = model_class.from_pretrained(model_id, revision=revision, dtype=torch.bfloat16, device_map="cuda")
         self.model.eval()
         self.batch_size = batch_size
+
+    def close(self) -> None:
+        """Free the model's GPU memory, so the next model loads onto an empty card."""
+        del self.model
+        gc.collect()
+        torch.cuda.empty_cache()
 
     def generate(self, tokenizer, prompts: list[str], stop: list[str], max_tokens: int, temperature: float, seed: int):
         tokenizer.padding_side = "left"
@@ -83,6 +90,9 @@ class CompletionsBackend:
 
         with ThreadPoolExecutor(self.concurrency) as pool:
             return list(pool.map(one, enumerate(prompts)))
+
+    def close(self) -> None:
+        """Nothing to free: the server owns the model."""
 
 
 def _single_token_id(tokenizer, marker: str) -> int:

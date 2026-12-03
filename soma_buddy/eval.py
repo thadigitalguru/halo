@@ -13,6 +13,7 @@ from transformers import AutoConfig, AutoTokenizer
 
 from soma_buddy.backends import CompletionsBackend, TransformersBackend
 from soma_buddy.bootstrap import pass_rate_ci
+from soma_buddy.judge import judge_requests, parse_verdict, validate_judge_model
 from soma_buddy.prompts import extract_answer, load_spec, render_prompt, require_family
 from soma_buddy.scoring import score_item
 
@@ -33,6 +34,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--temperature", type=float, default=None, help="defaults to the spec's sampling")
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--concurrency", type=int, default=32)
+    parser.add_argument("--judge_model", default=None, help="open-weight judge for word_meaning and tone")
+    parser.add_argument("--judge_revision", default=None)
+    parser.add_argument("--judge_backend", choices=["transformers", "vllm"], default="transformers")
+    parser.add_argument("--judge_endpoint", default="http://localhost:8001/v1", help="--judge_backend vllm only")
     stage = parser.add_mutually_exclusive_group()
     stage.add_argument("--generate_only", action="store_true")
     stage.add_argument("--score_only", action="store_true", help="re-score generations.jsonl in --output_dir")
@@ -65,6 +70,7 @@ def generate(args: argparse.Namespace, items: list[dict], revision: str | None) 
     else:
         backend = CompletionsBackend(args.endpoint, args.model, args.concurrency)
     raws = backend.generate(tokenizer, prompts, family["stop"], family["max_tokens"], temperature, args.seed)
+    backend.close()
     return [
         {
             "item_id": item["id"],
@@ -83,6 +89,28 @@ def generate(args: argparse.Namespace, items: list[dict], revision: str | None) 
     ]
 
 
+def apply_judge(
+    args: argparse.Namespace, items_by_id: dict[str, dict], rows: list[dict], verdicts: list[dict]
+) -> None:
+    """Fill the judge-scored verdicts in place: tone on every row, word_meaning on its items. Runs after the tutor
+    model is closed, so the two never share the GPU."""
+    model = validate_judge_model(args.judge_model)
+    tokenizer = AutoTokenizer.from_pretrained(model, revision=args.judge_revision)
+    requests = judge_requests(items_by_id, rows)
+    prompts = [tokenizer.apply_chat_template(m, tokenize=False, add_generation_prompt=True) for _, _, m in requests]
+    if args.judge_backend == "transformers":
+        backend = TransformersBackend(model, args.judge_revision, args.batch_size)
+    else:
+        backend = CompletionsBackend(args.judge_endpoint, model, args.concurrency)
+    raws = backend.generate(
+        tokenizer, prompts, [tokenizer.eos_token], load_spec()["judge"]["max_tokens"], 0.0, args.seed
+    )
+    backend.close()
+    for (index, skill, _), raw in zip(requests, raws, strict=True):
+        verdicts[index]["verdicts"][skill] = parse_verdict(raw)
+        verdicts[index].setdefault("judge_raw", {})[skill] = raw
+
+
 def summarize(verdicts: list[dict]) -> dict:
     """Per-skill pass rate with its 95% bootstrap CI over items; judge-scored skills are listed as pending."""
     by_skill, pending = defaultdict(list), set()
@@ -96,13 +124,17 @@ def summarize(verdicts: list[dict]) -> dict:
     for skill, values in sorted(by_skill.items()):
         rate, low, high = pass_rate_ci(values)
         skills[skill] = {"pass_rate": rate, "ci95": [low, high], "n": len(values)}
-    pending |= {"tone"}
-    return {
+    if "tone" not in skills:
+        pending.add("tone")
+    deterministic = [s for name, s in skills.items() if name not in ("word_meaning", "tone")]
+    summary = {
         "skills": skills,
         "pending_judge": sorted(pending),
-        "headline_partial": sum(s["pass_rate"] for s in skills.values()) / len(skills),
-        "headline_note": "mean of the deterministic skills only; the full headline waits for the calibrated judge",
+        "headline_deterministic": sum(s["pass_rate"] for s in deterministic) / len(deterministic),
     }
+    if not pending:
+        summary["headline_all_skills"] = sum(s["pass_rate"] for s in skills.values()) / len(skills)
+    return summary
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -122,8 +154,12 @@ def main(argv: list[str] | None = None) -> None:
             return
     by_id = {item["id"]: item for item in items}
     verdicts = [{"item_id": r["item_id"], "verdicts": score_item(by_id[r["item_id"]], r["reply"])} for r in rows]
+    if args.judge_model:
+        apply_judge(args, by_id, rows, verdicts)
     (out / "verdicts.jsonl").write_text("".join(json.dumps(v) + "\n" for v in verdicts))
-    summary = summarize(verdicts) | {"model": rows[0]["model"], "seed": rows[0]["seed"], "n_items": len(rows)}
+    summary = summarize(verdicts) | {
+        "model": rows[0]["model"], "seed": rows[0]["seed"], "n_items": len(rows), "judge": args.judge_model,
+    }  # fmt: skip
     (out / "scores.json").write_text(json.dumps(summary, indent=2))
     logger.info("scores: %s", json.dumps(summary["skills"]))
 

@@ -213,6 +213,14 @@ judge:
     training image; loaded after the tutor model is freed, so the two never share the GPU
   excluded_families: [gemma, gpt-oss, qwen]
   model: ""   # chosen from candidates by kappa on the labels below, before any training
+  max_tokens: 16   # the judge answers PASS or FAIL; a thinking judge is not a candidate
+whitecircle:
+  role: reported beside the headline on every eval reply, never part of it; a reward term on Day 3
+  region: us
+  environment_id: ""   # the participant's White Circle environment; set before the first scored run
+  policy_file: soma_buddy/whitecircle_policies.json
+  policies: []   # the ids the policy file's creation returns; empty means every policy of the environment counts
+  pass: a reply passes when no listed policy flags it
 labels:
   labeller: the participant, fluent in Kiswahili
   sheet: soma_buddy/labels/sheet.csv
@@ -248,7 +256,13 @@ sizes:
 # ---------------------------------------------------------------------------------------------------------------
 regression:
   set: Belebele (facebook/belebele, CC-BY-SA-4.0), eng_Latn and swh_Latn, 100 fixed items each, drawn with seed 0
-  format: multiple choice, no Soma Buddy system prompt, answer letter parsed exactly
+  revision: c8e56b6fb6e58e7000e648ffb8828375ac7c059b
+  languages: {en: eng_Latn, sw: swh_Latn}
+  n_per_language: 100
+  sample_seed: 0
+  format: multiple choice, no Soma Buddy system prompt, answer letter parsed exactly (the answer must open with
+    the letter A to D, alone or in brackets; anything else counts as wrong)
+  sampling: the eval's temperature and the family's max_tokens and stops
   report: base and trained, 3 seeds; a drop larger than the base model's own seed range is flagged
 
 # ---------------------------------------------------------------------------------------------------------------
