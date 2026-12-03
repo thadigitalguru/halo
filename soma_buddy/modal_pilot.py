@@ -3,11 +3,11 @@
 The local entrypoint only spawns `orchestrate`, which runs on Modal, so the run continues after the launcher exits.
 Images are pulled by digest and models at full revisions, all from eval_spec.yaml. Every GPU function has a hard
 timeout, writes run.json beside its outputs and uploads both to the private runs dataset, failed or not; a pilot
-stops at the first track that fails.
+runs every track and seed at once on its own GPU.
 
     modal run --detach soma_buddy/modal_pilot.py::smoke --commit <sha> --ghrun <actions run url>
     modal run --detach soma_buddy/modal_pilot.py::pilot --commit <sha> --ghrun <url> --items <eval dataset revision> \
-        [--tracks ft-gemma,ft-gpt-oss,ft-hf] [--seeds 0,1,2] [--backend vllm] [--limit 0]
+        [--tracks ft-gemma,ft-gpt-oss,ft-hf] [--seeds 0,1,2] [--backend transformers] [--limit 0]
 """
 
 import json
@@ -244,7 +244,8 @@ def _items(revision: str, limit: int) -> str:
 
 @app.function(image=control_image, secrets=[hf_secret], timeout=8 * 60 * 60)
 def orchestrate(kind: str, run: dict, params: dict) -> list[dict]:
-    """Run the parts of one launch in order on Modal; the first failed part stops the rest."""
+    """Run one launch on Modal: the smoke parts in order, the pilot parts all at once; raises once every part
+    has finished if any failed."""
     HfApi(token=_hf_token()).create_repo(SPEC["runs"]["repo"], repo_type="dataset", private=True, exist_ok=True)
     if not HfApi(token=_hf_token()).repo_info(SPEC["runs"]["repo"], repo_type="dataset").private:
         raise RuntimeError(f"{SPEC['runs']['repo']} is public; runs go to a private dataset")
@@ -259,9 +260,16 @@ def orchestrate(kind: str, run: dict, params: dict) -> list[dict]:
     else:
         items = _items(params["items"], params["limit"])
         generate = generate_vllm if params["backend"] == "vllm" else generate_transformers
-        for track in params["tracks"]:
-            for seed in params["seeds"]:
-                records.append(generate.remote(run, track, items, seed))
+        # Every track and seed on its own GPU at once; each part records and uploads its own outcome.
+        calls = {(t, s): generate.spawn(run, t, items, s) for t in params["tracks"] for s in params["seeds"]}
+        failed = []
+        for (track, seed), call in calls.items():
+            try:
+                records.append(call.get())
+            except Exception as error:  # noqa: BLE001 -- collected so every part finishes before the launch fails
+                failed.append(f"{track}/seed{seed}: {error!r}")
+        if failed:
+            raise RuntimeError(f"{len(failed)} of {len(calls)} pilot parts failed: {failed}")
     return records
 
 
@@ -279,7 +287,7 @@ def smoke(commit: str, ghrun: str, items: str) -> None:
 
 @app.local_entrypoint()
 def pilot(commit: str, ghrun: str, items: str, tracks: str = "ft-gemma,ft-gpt-oss,ft-hf", seeds: str = "0,1,2",
-          backend: str = "vllm", limit: int = 0) -> None:  # fmt: skip
+          backend: str = "transformers", limit: int = 0) -> None:  # fmt: skip
     run = _run(commit, ghrun, "pilot")
     params = {"items": items, "tracks": tracks.split(","), "seeds": [int(s) for s in seeds.split(",")],
               "backend": backend, "limit": limit}  # fmt: skip
