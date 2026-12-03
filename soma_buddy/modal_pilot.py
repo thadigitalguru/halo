@@ -47,6 +47,12 @@ volume = modal.Volume.from_name("soma-buddy-eval", create_if_missing=True, versi
 hf_secret = modal.Secret.from_name(SPEC["runs"]["modal_secret"])
 
 
+def is_not_shipped(path: Path) -> bool:
+    """Files of the package left out of the images: everything but code and the spec and data it reads, which
+    add_local_python_source's default (Python files only) would drop."""
+    return path.suffix not in {".py", ".yaml", ".json"} or bool({"tests", "__pycache__", "review"} & set(path.parts))
+
+
 def _image(reference: str) -> modal.Image:
     return (
         modal.Image.from_registry(reference)
@@ -56,7 +62,7 @@ def _image(reference: str) -> modal.Image:
         )
         .entrypoint([])
         .env({"HF_HOME": f"{VOLUME_ROOT}/hf", "HF_HUB_DISABLE_TELEMETRY": "1", "PYTHONPATH": "/root"})
-        .add_local_python_source("soma_buddy")
+        .add_local_python_source("soma_buddy", ignore=is_not_shipped)
     )
 
 
@@ -65,7 +71,7 @@ training_image = _image(TRAINING_REF)
 control_image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install("huggingface_hub", "pyyaml")
-    .add_local_python_source("soma_buddy")
+    .add_local_python_source("soma_buddy", ignore=is_not_shipped)
 )
 
 
