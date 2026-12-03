@@ -33,7 +33,10 @@ models:
   # Hub revisions pinned on 2026-12-02. All four are public, ungated, Apache-2.0.
   ft-gemma:   {id: google/gemma-4-26B-A4B-it, revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52}
   ft-gpt-oss: {id: openai/gpt-oss-20b,        revision: 6cee5e81ee83917806bbde320786a8fb61efebee}
-  ft-hf:      {id: Qwen/Qwen3.5-9B,           revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a}
+  ft-hf:      {id: Qwen/Qwen3.5-9B,           revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a,
+               vllm_flags: [--moe-backend, triton]}
+  # --moe-backend triton on dense Qwen3.5-9B: vLLM 0.32.0 accepted it, served and answered (smoke run
+  # 20261203T203842Z-smoke-48bd997e, soma-buddy-runs commit 5cedf583); the model has no MoE layer for it to act on
   # Qwen3.5-9B chosen on 2026-12-02 before any score existed: dense, cheap to serve in MySoma, DPO/SMPO recipes.
 
 backends:
