@@ -8,6 +8,43 @@ plan:
     generation from Dec 4 alongside the pilot; training Dec 5-7; eval and publishing Dec 8; writeup Dec 9
   scope_cut: decided 2026-12-03 before any pilot result; if the pilot has not finished on all tracks by
     2026-12-05 12:00 UTC, ft-hf is dropped and ft-gemma and ft-gpt-oss continue; the cut is logged under changes
+  budget:
+    # Written 2026-12-03 before the pilot. "measured" comes from Modal's billing report; every other dollar figure
+    # is an estimate, corrected from the pilot's measured cost before any training launch. Each training launch
+    # is costed and approved by the participant before it starts; every job keeps a hard timeout.
+    total_usd: 228.76  # Modal partner credits; the workspace spend cap matches
+    spent_usd: 1.29  # measured: smoke app ap-KODcO0dKbwW3at90QkySVt 0.65, load check ap-qKmKmlTm1MghzdeQpGnATM 0.63
+    rates_usd_per_gpu_hour: {h200: 4.99, b200: 7.49, b300: 8.99, h100: 4.29, l40s: 1.99}  # measured, billing rates
+    overhead_factor: 1.1  # measured: CPU, memory and egress add 1-10% to GPU cost on the smoke and load-check apps
+    reserve_usd: 34.31  # 15% of total, for reruns
+    lines:
+      pilot_parity:
+        cap_usd: 25  # enforced: the orchestrator cancels every unfinished part once its metered spend reaches it
+        estimate_usd: 18
+        basis: 9 transformers parts (3 tracks x 3 seeds, 140 items) plus a temperature-0 pass on each seed-0 part,
+          and 3 vLLM parity parts, on one H200 each; ~15 min per part is an estimate from the load check's
+          50-70 s on a few items
+      gemma_sft_env_grpo:
+        estimate_usd: 93.16  # the remainder, the largest share
+        basis: SFT ~3,000 rows x ~700 tokens x 2 epochs = ~4.2M tokens on 2x B200 (documented 14,980 tok/s on
+          2x B300 at EP2, B200 taken equal to B300 for bf16, an estimate) ~1 h with load and saves, ~$15;
+          env-GRPO ~200 steps x 32 prompts x 8 rollouts x ~150 tokens, from the documented 0.137 s per 1k
+          response tokens on 8+8 B300, scaled to this setup, ~$78
+      gpt_oss_sft_dpo:
+        estimate_usd: 18
+        basis: documented 14,304 tok/s/GPU ep1 at 4,096 tokens on B300; SFT plus DPO on one H200 (taken as
+          0.45x B300, an estimate) with load and saves
+      qwen_sft_dpo:
+        estimate_usd: 12
+        basis: documented ~17,206 tok/s/GPU at 64k on B300; SFT plus DPO on one H200 (0.45x B300, an estimate)
+      final_eval:
+        estimate_usd: 45
+        basis: base and trained model for every track, 3 seeds, final items; corrected from the pilot's measured
+          cost per item, the most uncertain line
+    overflow: Hugging Face Jobs offers H200 (1, 2, 4 or 8 GPUs) at $5.00 per GPU-hour, no H100 or B200; the
+      account's credit balance is not visible through the API. The AWS keys in the agent's environment are
+      rejected, so AWS credits were not checked
+    cuts_in_order: smaller env-GRPO (fewer steps or rollouts); ft-hf SFT only; drop ft-hf
 
 changes:
   - {before_baseline: true, what: "sw_syllables items exclude words has_consonant_cluster flags",

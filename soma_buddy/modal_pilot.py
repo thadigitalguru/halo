@@ -7,7 +7,7 @@ runs every track and seed at once on its own GPU.
 
     modal run --detach soma_buddy/modal_pilot.py::smoke --commit <sha> --ghrun <actions run url>
     modal run --detach soma_buddy/modal_pilot.py::pilot --commit <sha> --ghrun <url> --items <eval dataset revision> \
-        [--tracks ft-gemma,ft-gpt-oss,ft-hf] [--seeds 0,1,2] [--backend transformers] [--limit 0]
+        [--tracks ft-gemma,ft-gpt-oss,ft-hf] [--seeds 0,1,2] [--parity on] [--limit 0]
 """
 
 import json
@@ -158,15 +158,27 @@ def _wait_healthy(server: subprocess.Popen, timeout_s: int) -> None:
     raise TimeoutError(f"vllm serve did not report healthy within {timeout_s}s")
 
 
-def _run_eval(model: dict, items_path: Path, out: Path, seed: int, backend: str) -> dict:
+def _run_eval(model: dict, items_path: Path, out: Path, seed: int, backend: str, temperature: float) -> dict:
     command = [
         "python", "-m", "soma_buddy.eval", "--model", model["id"], "--revision", model["revision"],
-        "--items", str(items_path), "--seed", str(seed), "--report_to=none", "--output_dir", str(out),
-        "--backend", backend, "--endpoint", f"http://localhost:{PORT}/v1",
+        "--items", str(items_path), "--seed", str(seed), "--temperature", str(temperature), "--report_to=none",
+        "--output_dir", str(out), "--backend", backend, "--endpoint", f"http://localhost:{PORT}/v1",
     ]  # fmt: skip
     with (out / "eval.log").open("w") as log:
         subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
     return json.loads((out / "scores.json").read_text())
+
+
+def _run_settings(model: dict, items: str, out: Path, settings: list[list], backend: str) -> dict:
+    """One eval per (temperature, seed) setting, each in its own directory, on one loaded model or server."""
+    items_path = out / "items.jsonl"
+    items_path.write_text(items)
+    results = {}
+    for temperature, seed in settings:
+        label = f"t{temperature:g}-seed{seed}"
+        (out / label).mkdir(exist_ok=True)
+        results[label] = _run_eval(model, items_path, out / label, seed, backend, temperature)
+    return results
 
 
 @app.function(image=serving_image, gpu="L40S", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
@@ -196,43 +208,37 @@ def serve_check(run: dict, track: str, flags: list[str]) -> dict:
 
 @app.function(image=serving_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
               timeout=90 * 60)  # fmt: skip
-def generate_vllm(run: dict, track: str, items: str, seed: int) -> dict:
+def generate_vllm(run: dict, track: str, items: str, settings: list[list], name: str) -> dict:
     model = _model(track)
     flags = model.get("vllm_flags", [])
 
     def body(out: Path) -> dict:
-        items_path = out / "items.jsonl"
-        items_path.write_text(items)
         server = _serve(model, flags, out / "vllm.log")
         try:
             _wait_healthy(server, timeout_s=40 * 60)
-            return _run_eval(model, items_path, out, seed, "vllm")
+            return _run_settings(model, items, out, settings, "vllm")
         finally:
             server.terminate()
             volume.commit()
 
-    part = f"{track}/vllm/seed{seed}"
-    return _recorded(part, {**run, "track": track, "model": model, "backend": "vllm", "seed": seed,
-                            "vllm_flags": flags}, SERVING_REF, body)  # fmt: skip
+    return _recorded(f"{track}/vllm/{name}", {**run, "track": track, "model": model, "backend": "vllm",
+                     "settings": settings, "vllm_flags": flags}, SERVING_REF, body)  # fmt: skip
 
 
 @app.function(image=training_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
               timeout=90 * 60)  # fmt: skip
-def generate_transformers(run: dict, track: str, items: str, seed: int) -> dict:
+def generate_transformers(run: dict, track: str, items: str, settings: list[list], name: str) -> dict:
     """The canonical backend, the one eval_command uses."""
     model = _model(track)
 
     def body(out: Path) -> dict:
-        items_path = out / "items.jsonl"
-        items_path.write_text(items)
         try:
-            return _run_eval(model, items_path, out, seed, "transformers")
+            return _run_settings(model, items, out, settings, "transformers")
         finally:
             volume.commit()
 
-    part = f"{track}/transformers/seed{seed}"
-    return _recorded(part, {**run, "track": track, "model": model, "backend": "transformers", "seed": seed},
-                     TRAINING_REF, body)  # fmt: skip
+    return _recorded(f"{track}/transformers/{name}", {**run, "track": track, "model": model,
+                     "backend": "transformers", "settings": settings}, TRAINING_REF, body)  # fmt: skip
 
 
 def _items(revision: str, limit: int) -> str:
@@ -242,34 +248,79 @@ def _items(revision: str, limit: int) -> str:
     return "".join(lines[:limit] if limit else lines)
 
 
+def estimated_spend(parts: list[dict], now: float, usd_per_hour: float) -> float:
+    """Dollars spent by GPU parts, each counted from its spawn to its end (or now): an upper bound, since queueing
+    and image pulls count too."""
+    return sum(((part["ended"] or now) - part["spawned"]) / 3600 * usd_per_hour for part in parts)
+
+
+def pilot_parts(tracks: list[str], seeds: list[int], parity: bool) -> list[tuple[str, str, list[list], str]]:
+    """(backend, track, settings, name) for every pilot part: one transformers part per track and seed at the spec's
+    temperature, the seed-0 part also at temperature 0 for parity, and one vLLM parity part per track."""
+    temperature = SPEC["prompting"]["sampling"]["temperature"]
+    parts = [
+        ("transformers", t, [[temperature, s]] + ([[0.0, s]] if parity and s == seeds[0] else []), f"seed{s}")
+        for t in tracks for s in seeds
+    ]  # fmt: skip
+    if parity:
+        parts += [("vllm", t, [[0.0, seeds[0]]] + [[temperature, s] for s in seeds], "parity") for t in tracks]
+    return parts
+
+
 @app.function(image=control_image, secrets=[hf_secret], timeout=8 * 60 * 60)
 def orchestrate(kind: str, run: dict, params: dict) -> list[dict]:
-    """Run one launch on Modal: the smoke parts in order, the pilot parts all at once; raises once every part
-    has finished if any failed."""
+    """Run one launch on Modal: the smoke parts in order, the pilot parts all at once under the spec's spend cap,
+    which cancels every unfinished part once reached; raises once every part has ended if any failed."""
     HfApi(token=_hf_token()).create_repo(SPEC["runs"]["repo"], repo_type="dataset", private=True, exist_ok=True)
     if not HfApi(token=_hf_token()).repo_info(SPEC["runs"]["repo"], repo_type="dataset").private:
         raise RuntimeError(f"{SPEC['runs']['repo']} is public; runs go to a private dataset")
-    records = []
     if kind == "smoke":
+        records = []
         try:
             records.append(serve_check.remote(run, "ft-hf", ["--moe-backend", "triton"]))
         except Exception:
             records.append(serve_check.remote(run, "ft-hf", []))
-        items = _items(params["items"], 1)
-        records.append(generate_transformers.remote(run, "ft-gemma", items, 0))
-    else:
-        items = _items(params["items"], params["limit"])
-        generate = generate_vllm if params["backend"] == "vllm" else generate_transformers
-        # Every track and seed on its own GPU at once; each part records and uploads its own outcome.
-        calls = {(t, s): generate.spawn(run, t, items, s) for t in params["tracks"] for s in params["seeds"]}
-        failed = []
-        for (track, seed), call in calls.items():
+        temperature = SPEC["prompting"]["sampling"]["temperature"]
+        records.append(
+            generate_transformers.remote(run, "ft-gemma", _items(params["items"], 1), [[temperature, 0]], "seed0")
+        )
+        return records
+    budget = SPEC["plan"]["budget"]
+    cap = budget["lines"]["pilot_parity"]["cap_usd"]
+    usd_per_hour = budget["rates_usd_per_gpu_hour"]["h200"] * budget["overhead_factor"]
+    items = _items(params["items"], params["limit"])
+    functions = {"transformers": generate_transformers, "vllm": generate_vllm}
+    parts = []
+    for backend, track, settings, name in pilot_parts(params["tracks"], params["seeds"], params["parity"]):
+        call = functions[backend].spawn(run, track, items, settings, name)
+        parts.append({"part": f"{track}/{backend}/{name}", "call": call, "spawned": time.time(), "ended": None})
+    records, failed = [], []
+    while any(p["ended"] is None for p in parts):
+        for part in (p for p in parts if p["ended"] is None):
             try:
-                records.append(call.get())
-            except Exception as error:  # noqa: BLE001 -- collected so every part finishes before the launch fails
-                failed.append(f"{track}/seed{seed}: {error!r}")
-        if failed:
-            raise RuntimeError(f"{len(failed)} of {len(calls)} pilot parts failed: {failed}")
+                records.append(part["call"].get(timeout=0))
+            except TimeoutError:  # the built-in one: no output yet
+                continue
+            except Exception as error:  # noqa: BLE001 -- recorded; every part ends before the launch fails
+                failed.append(f"{part['part']}: {error!r}")
+            part["ended"] = time.time()
+        if estimated_spend(parts, time.time(), usd_per_hour) >= cap:
+            for part in (p for p in parts if p["ended"] is None):
+                part["call"].cancel(terminate_containers=True)
+                part["ended"] = time.time()
+                failed.append(f"{part['part']}: cancelled at the ${cap} cap")
+            break
+        time.sleep(20)
+    out = OUT_ROOT / "orchestrator"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "budget.json").write_text(json.dumps({
+        "cap_usd": cap, "usd_per_gpu_hour": usd_per_hour,
+        "estimated_spend_usd": round(estimated_spend(parts, time.time(), usd_per_hour), 2),
+        "parts": [{k: p[k] for k in ("part", "spawned", "ended")} for p in parts], "failed": failed,
+    }, indent=2))  # fmt: skip
+    _upload(out, run["run_name"], "orchestrator")
+    if failed:
+        raise RuntimeError(f"{len(failed)} of {len(parts)} pilot parts failed: {failed}")
     return records
 
 
@@ -287,9 +338,9 @@ def smoke(commit: str, ghrun: str, items: str) -> None:
 
 @app.local_entrypoint()
 def pilot(commit: str, ghrun: str, items: str, tracks: str = "ft-gemma,ft-gpt-oss,ft-hf", seeds: str = "0,1,2",
-          backend: str = "transformers", limit: int = 0) -> None:  # fmt: skip
+          parity: str = "on", limit: int = 0) -> None:  # fmt: skip
     run = _run(commit, ghrun, "pilot")
     params = {"items": items, "tracks": tracks.split(","), "seeds": [int(s) for s in seeds.split(",")],
-              "backend": backend, "limit": limit}  # fmt: skip
+              "parity": parity == "on", "limit": limit}  # fmt: skip
     call = orchestrate.spawn("pilot", run, params)
     print(json.dumps({"run_name": run["run_name"], "function_call_id": call.object_id}))  # noqa: T201
