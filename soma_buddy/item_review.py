@@ -16,9 +16,11 @@ VERDICTS = ("correct", "ambiguous", "wrong")
 
 
 def read_verdicts(path: Path) -> dict[str, dict]:
-    """item_id -> {verdict, fix} from a review sheet; raises ValueError on a blank or unknown verdict."""
-    with path.open(newline="", encoding="utf-8") as fh:
-        rows = {row["item_id"]: {"verdict": row["verdict"].strip().lower(), "fix": row["fix"].strip()} for row in csv.DictReader(fh)}  # fmt: skip
+    """item_id -> {verdict, fix} from a review sheet or the review page's export, whose hidden-repeat rows (repeat
+    1) are skipped: the first showing counts. Raises ValueError on a blank or unknown verdict."""
+    with path.open(newline="", encoding="utf-8-sig") as fh:
+        rows = {row["item_id"]: {"verdict": row["verdict"].strip().lower(), "fix": row["fix"].strip()}
+                for row in csv.DictReader(fh) if row.get("repeat", "0") != "1"}  # fmt: skip
     bad = sorted(item_id for item_id, row in rows.items() if row["verdict"] not in VERDICTS)
     if bad:
         raise ValueError(f"{len(bad)} items have no verdict among {VERDICTS}: {bad[:10]}")

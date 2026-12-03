@@ -46,3 +46,13 @@ def test_a_blank_verdict_fails(tmp_path):
         read_verdicts(sheet)
     sheet.write_text("item_id,verdict,fix\nx,Correct ,\n")
     assert read_verdicts(sheet) == {"x": {"verdict": "correct", "fix": ""}}
+
+
+def test_the_review_page_export_counts_the_first_showing_not_the_repeat(tmp_path):
+    sheet = tmp_path / "s.csv"
+    sheet.write_text(
+        "﻿slot,item_id,language,skill,repeat,verdict,fix,own_split,seconds,answered_at\n"
+        "0,x,sw,encourage,0,wrong,drop,,3.1,t\n1,y,sw,encourage,0,correct,,,2.0,t\n2,x,sw,encourage,1,correct,,,1.5,t\n",
+        encoding="utf-8",
+    )
+    assert read_verdicts(sheet) == {"x": {"verdict": "wrong", "fix": "drop"}, "y": {"verdict": "correct", "fix": ""}}

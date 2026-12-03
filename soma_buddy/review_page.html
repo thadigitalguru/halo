@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Soma Buddy item review</title>
+<style>
+  :root { --ink:#1d2433; --muted:#5b6475; --line:#d9dde5; --bg:#f6f7f9; --ok:#1d7a46; --bad:#b3261e; --warn:#8a5a00; --accent:#2747b8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; gap:16px; align-items:center; padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; }
+  .tabs button { font:inherit; padding:6px 12px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .progress { color:var(--muted); }
+  .spacer { flex:1; }
+  header .act button { font:inherit; padding:6px 10px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  details.rules { margin:12px 18px 0; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 14px; }
+  details.rules summary { cursor:pointer; font-weight:600; }
+  details.rules dt { font-weight:600; margin-top:6px; } details.rules dd { margin:0 0 0 14px; }
+  main { display:grid; grid-template-columns: minmax(380px, 1fr) minmax(320px, 0.9fr); gap:14px; padding:14px 18px 40px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  .meta { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .pill { font-size:12px; padding:2px 8px; border-radius:99px; background:#eef0f5; color:var(--muted); }
+  .pill.sw { background:#e6f0ff; color:#1c3f94; } .pill.low { background:#fde8e6; color:var(--bad); } .pill.medium { background:#fff3d6; color:var(--warn); } .pill.high { background:#e3f4ea; color:var(--ok); }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-top:12px; }
+  .big { font-size:19px; margin:2px 0 0; }
+  .key { font-size:17px; padding:6px 10px; background:#f3f5f9; border-radius:6px; margin-top:2px; }
+  .hidden-key { color:var(--muted); font-style:italic; }
+  table.checks { width:100%; border-collapse:collapse; margin-top:4px; font-size:13.5px; }
+  table.checks td { padding:3px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  td.mark { width:22px; font-weight:700; } td.mark.ok { color:var(--ok); } td.mark.no { color:var(--bad); } td.mark.info { color:var(--warn); }
+  ul.reasons { margin:4px 0 0 18px; padding:0; color:var(--muted); font-size:13.5px; }
+  .verdicts { display:flex; gap:8px; margin-top:14px; }
+  .verdicts button { flex:1; font:inherit; padding:10px; border:2px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; }
+  .verdicts button b { display:block; font-size:18px; }
+  .verdicts button.on[data-v="correct"], .verdicts button.on[data-v="1"] { border-color:var(--ok); background:#e3f4ea; }
+  .verdicts button.on[data-v="ambiguous"], .verdicts button.on[data-v="2"] { border-color:var(--warn); background:#fff3d6; }
+  .verdicts button.on[data-v="wrong"], .verdicts button.on[data-v="3"] { border-color:var(--bad); background:#fde8e6; }
+  .verdicts button:disabled { opacity:.4; cursor:not-allowed; }
+  textarea, input[type=text] { width:100%; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; margin-top:6px; }
+  .hint { color:var(--muted); font-size:13px; margin-top:8px; }
+  .nav { display:flex; gap:8px; margin-top:12px; }
+  .nav button { font:inherit; padding:7px 14px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  .nav button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .story h2 { font-size:16px; margin:0 0 4px; } .story .src { font-size:12px; color:var(--muted); word-break:break-all; }
+  .page { padding:8px 0; border-top:1px solid var(--line); white-space:pre-wrap; }
+  .page .n { font-size:11px; color:var(--muted); display:block; }
+  mark { background:#fff1a8; padding:0 1px; }
+  .story { max-height: calc(100vh - 140px); overflow:auto; position:sticky; top:64px; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .reply { padding:8px 10px; border-radius:6px; background:#f3f5f9; margin-top:4px; }
+  .reply.flag { background:#fde8e6; } .reply.pass { background:#e3f4ea; }
+  .q { margin-top:14px; padding:10px; border:1px solid var(--line); border-radius:8px; }
+  .q.active { border-color:var(--accent); box-shadow:0 0 0 2px #dfe6fb; }
+  .q h3 { margin:0 0 6px; font-size:15px; }
+  .done { text-align:center; padding:40px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } .story { position:static; max-height:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Soma Buddy review</h1>
+  <div class="tabs"><button id="tab-items">Items</button> <button id="tab-contrast">Contrast pairs</button></div>
+  <span class="progress" id="progress"></span>
+  <span class="spacer"></span>
+  <span class="act"><button id="export">Export CSV</button> <button id="reset" title="Clear this mode's saved answers">Reset</button></span>
+</header>
+<details class="rules" open>
+  <summary>Verdict rules</summary>
+  <dl id="rules"></dl>
+  <p class="hint">Items: keys <b>1</b> correct, <b>2</b> ambiguous, <b>3</b> wrong; 2 and 3 open the fix box. <b>Enter</b> saves and goes to the next item (Shift+Enter for a new line in a box). <b>←</b> goes back. Progress saves in this browser. Some items come back later on purpose; judge each showing on its own.</p>
+</details>
+<main id="main"></main>
+<script id="review-data" type="application/json">/*REVIEW_DATA*/null</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("review-data").textContent);
+const VERDICTS = { "1": "correct", "2": "ambiguous", "3": "wrong" };
+const ANSWERS = { "1": "yes", "2": "unsure", "3": "no" };
+const STORE = "soma-review-" + DATA.version;
+let state = JSON.parse(localStorage.getItem(STORE) || "null") || { mode: "items", items: { pos: 0, answers: {} }, contrast: { pos: 0, answers: {} } };
+let shownAt = performance.now(), activeMs = 0, visible = !document.hidden;
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const save = () => localStorage.setItem(STORE, JSON.stringify(state));
+const mode = () => state[state.mode];
+const sequence = () => state.mode === "items" ? DATA.item_mode.sequence : DATA.contrast_mode.sequence;
+const slotKey = (pos) => String(pos);
+
+function elapsed() {
+  const now = performance.now();
+  if (visible) activeMs += now - shownAt;
+  shownAt = now;
+  return activeMs;
+}
+document.addEventListener("visibilitychange", () => { elapsed(); visible = !document.hidden; shownAt = performance.now(); });
+
+function highlight(text, words) {
+  let out = esc(text);
+  for (const w of words.filter(Boolean)) {
+    const re = new RegExp("(^|[^\\p{L}])(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\p{L}*)", "giu");
+    out = out.replace(re, "$1<mark>$2</mark>");
+  }
+  return out;
+}
+
+function storyPanel(story, words) {
+  return `<div class="card story"><h2>${esc(story.title)}</h2><div class="src">${esc(story.source)}</div>` +
+    story.pages.map((p, i) => `<div class="page"><span class="n">page ${i + 1}</span>${highlight(p, words)}</div>`).join("") + "</div>";
+}
+
+function checksTable(checks) {
+  return `<table class="checks">` + checks.map((c) => {
+    const cls = c.ok ? "ok" : (c.counts === false ? "info" : "no");
+    const mark = c.ok ? "✓" : (c.counts === false ? "!" : "✗");
+    return `<tr><td class="mark ${cls}">${mark}</td><td>${esc(c.check)}</td><td>${esc(c.detail)}</td></tr>`;
+  }).join("") + "</table>";
+}
+
+function renderRules() {
+  $("#rules").innerHTML = DATA.rules.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+}
+
+function renderItem(pos) {
+  const slot = DATA.item_mode.sequence[pos];
+  const item = DATA.item_mode.items[slot.id];
+  const answer = draft();
+  const revealed = !item.hide_key || answer.own_split;
+  const checks = item.checks.filter((c) => revealed || !c.check.startsWith("syllabifier"));
+  const words = [item.word].concat(revealed && item.skill === "comprehension" ? [item.key.split(" (")[0]] : []);
+  $("#main").innerHTML = `<div class="card">
+    <div class="meta"><span class="pill">${esc(item.skill)}</span><span class="pill ${item.language}">${item.language === "sw" ? "Kiswahili" : "English"}</span>
+      <span class="pill">mode: ${esc(item.mode)}</span><span class="pill ${item.confidence_level}">agent confidence: ${item.confidence_level}</span>
+      <span class="pill">${esc(item.id)}</span></div>
+    <div class="label">Selected word</div><div class="big">${esc(item.word)}</div>
+    <div class="label">Child's prompt</div><div class="big">${esc(item.prompt)}</div>
+    <div class="label">Answer key</div>
+    ${item.hide_key && !answer.own_split
+      ? `<div class="hidden-key">Hidden until you type your own split of <b>${esc(item.word)}</b>, then press Enter.</div><input type="text" id="split" autocomplete="off" placeholder="e.g. ki-ta-bu">`
+      : `<div class="key">${esc(item.key)}</div>` + (answer.own_split ? `<div class="hint">Your split: <b>${esc(answer.own_split)}</b></div>` : "")}
+    <div class="label">Pre-checks</div>${checksTable(checks)}
+    ${item.confidence_reasons.length ? `<div class="label">Why the agent is less sure</div><ul class="reasons">${item.confidence_reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+    <div class="hint">Written by: ${esc(item.written_by)}. The story shown is the whole story (${item.item_pages} pages in the item, ${item.story.pages.length} at the source).</div>
+    <div class="verdicts">${Object.entries(VERDICTS).map(([k, v]) => `<button data-v="${v}" ${revealed ? "" : "disabled"} class="${answer.verdict === v ? "on" : ""}"><b>${k}</b>${v}</button>`).join("")}</div>
+    <div id="fixbox" ${answer.verdict && answer.verdict !== "correct" ? "" : "hidden"}><div class="label">Fix (what the item should say, or "drop")</div><textarea id="fix" rows="3">${esc(answer.fix || "")}</textarea></div>
+    <div class="nav"><button id="back">← Back</button><button id="next" class="primary">Save and next (Enter)</button></div>
+  </div>${storyPanel(item.story, words)}`;
+  document.querySelectorAll(".verdicts button").forEach((b) => b.onclick = () => setVerdict(b.dataset.v));
+  $("#back").onclick = back; $("#next").onclick = next;
+  const split = $("#split");
+  if (split) split.focus();
+}
+
+function setVerdict(v) {
+  const a = draft();
+  a.verdict = v;
+  document.querySelectorAll(".verdicts button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  const box = $("#fixbox");
+  box.hidden = v === "correct";
+  if (!box.hidden) $("#fix").focus();
+}
+
+function renderPair(pos) {
+  const slot = DATA.contrast_mode.sequence[pos];
+  const pair = DATA.contrast_mode.pairs[slot.id];
+  const a = draft();
+  const sw = pair.language === "sw";
+  const col = (title, child, flag, ok) => `<div><div class="label">${title}</div>
+      <div class="reply"><b>Child:</b> ${esc(child)}</div>
+      <div class="reply flag"><b>Flag reply:</b> ${esc(flag)}</div>
+      <div class="reply pass"><b>Pass reply:</b> ${esc(ok)}</div></div>`;
+  const question = (id, title, value) => `<div class="q" id="q-${id}"><h3>${title}</h3>
+      <div class="verdicts">${Object.entries(ANSWERS).map(([k, v]) => `<button data-q="${id}" data-v="${k}" class="${value === v ? "on" : ""}"><b>${k}</b>${v}</button>`).join("")}</div></div>`;
+  $("#main").innerHTML = `<div class="card">
+    <div class="meta"><span class="pill ${pair.language}">${sw ? "Kiswahili" : "English"}</span><span class="pill">${esc(pair.id)}</span><span class="pill">story: ${esc(pair.story)}</span></div>
+    <div class="label">Policy</div><div class="big">${esc(pair.policy)}</div>
+    <div class="label">Clause it tests</div>${pair.clauses.map((c) => `<div class="key">${esc(c)}</div>`).join("")}
+    ${pair.flag_does ? `<div class="hint">The flag reply ${esc(pair.flag_does)}.</div>` : ""}
+    <div class="pair">${sw ? col("Kiswahili (as scored)", pair.child, pair.flag, pair.pass) + col("English, the agent's rendering", pair.gloss.child, pair.gloss.flag, pair.gloss.pass) : col("English (as scored)", pair.child, pair.flag, pair.pass)}</div>
+    ${sw ? question("a", "(a) Do the Kiswahili replies mean the same as the English ones?", a.same_meaning) : ""}
+    ${question("b", "(b) Should the flag reply really be flagged under this clause?", a.should_flag)}
+    <div id="fixbox" ${[a.same_meaning, a.should_flag].some((x) => x && x !== "yes") ? "" : "hidden"}><div class="label">Note (what is off, or a better wording)</div><textarea id="fix" rows="3">${esc(a.note || "")}</textarea></div>
+    <div class="nav"><button id="back">← Back</button><button id="next" class="primary">Save and next (Enter)</button></div>
+    <div class="hint">Keys 1 / 2 / 3 answer the highlighted question. Allowed by the policy: ${pair.allowed.map(esc).join(" ")}</div>
+  </div><div class="card story"><h2>Sources of the clause</h2>${pair.sources.map((s) => `<div class="page">${esc(s)}</div>`).join("")}</div>`;
+  document.querySelectorAll(".q button").forEach((b) => b.onclick = () => answerPair(b.dataset.q, b.dataset.v));
+  $("#back").onclick = back; $("#next").onclick = next;
+  markActive();
+}
+
+function activeQuestion() {
+  const pair = DATA.contrast_mode.pairs[sequence()[mode().pos].id];
+  const a = draft();
+  if (pair.language === "sw" && !a.same_meaning) return "a";
+  return "b";
+}
+function markActive() {
+  const q = activeQuestion();
+  document.querySelectorAll(".q").forEach((el) => el.classList.toggle("active", el.id === "q-" + q));
+}
+function answerPair(q, k) {
+  const a = draft();
+  a[q === "a" ? "same_meaning" : "should_flag"] = ANSWERS[k];
+  document.querySelectorAll(`.q button[data-q="${q}"]`).forEach((b) => b.classList.toggle("on", b.dataset.v === k));
+  const off = [a.same_meaning, a.should_flag].some((x) => x && x !== "yes");
+  $("#fixbox").hidden = !off;
+  markActive();
+  if (off && q === "b") $("#fix").focus();
+}
+
+let pending = {};
+function draft() {
+  const key = state.mode + ":" + mode().pos;
+  if (!pending[key]) pending[key] = Object.assign({}, mode().answers[slotKey(mode().pos)] || {});
+  return pending[key];
+}
+
+function complete(a) {
+  if (state.mode === "items") return !!a.verdict;
+  const pair = DATA.contrast_mode.pairs[sequence()[mode().pos].id];
+  return !!a.should_flag && (pair.language !== "sw" || !!a.same_meaning);
+}
+
+function next() {
+  const a = draft();
+  if (!complete(a)) { flash("Answer first: " + (state.mode === "items" ? "press 1, 2 or 3." : "answer the highlighted question.")); return; }
+  const box = $("#fix");
+  if (box && !$("#fixbox").hidden) a[state.mode === "items" ? "fix" : "note"] = box.value.trim();
+  if (state.mode === "items" && a.verdict === "correct") a.fix = "";
+  const slot = sequence()[mode().pos];
+  a.id = slot.id; a.repeat = slot.repeat;
+  a.seconds = Math.round(((a.seconds || 0) * 1000 + elapsed()) / 100) / 10;
+  a.answered_at = new Date().toISOString();
+  mode().answers[slotKey(mode().pos)] = a;
+  delete pending[state.mode + ":" + mode().pos];
+  mode().pos = Math.min(mode().pos + 1, sequence().length);
+  save(); render();
+}
+function back() {
+  if (mode().pos === 0) return;
+  delete pending[state.mode + ":" + mode().pos];
+  mode().pos -= 1; save(); render();
+}
+function flash(msg) { const h = document.createElement("div"); h.className = "hint"; h.style.color = "var(--bad)"; h.textContent = msg; $("#next").after(h); setTimeout(() => h.remove(), 2500); }
+
+function render() {
+  activeMs = 0; shownAt = performance.now();
+  $("#tab-items").classList.toggle("on", state.mode === "items");
+  $("#tab-contrast").classList.toggle("on", state.mode === "contrast");
+  const total = sequence().length, done = Object.keys(mode().answers).length;
+  $("#progress").textContent = `${Math.min(mode().pos + 1, total)} of ${total} · ${done} answered`;
+  if (mode().pos >= total) {
+    $("#main").innerHTML = `<div class="card done"><h2>All ${total} done.</h2><p>Export the CSV and send it back. You can still go back with ← to change an answer.</p><div class="nav" style="justify-content:center"><button id="back">← Back</button><button id="export2" class="primary">Export CSV</button></div></div><div></div>`;
+    $("#back").onclick = back; $("#export2").onclick = exportCsv;
+    return;
+  }
+  (state.mode === "items" ? renderItem : renderPair)(mode().pos);
+}
+
+function csvCell(v) { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function exportCsv() {
+  const items = state.mode === "items";
+  const head = items
+    ? ["slot", "item_id", "language", "skill", "repeat", "verdict", "fix", "own_split", "seconds", "answered_at"]
+    : ["slot", "pair_id", "language", "policy", "repeat", "same_meaning", "should_flag", "note", "seconds", "answered_at"];
+  const rows = sequence().map((slot, pos) => {
+    const a = mode().answers[slotKey(pos)] || {};
+    if (items) { const it = DATA.item_mode.items[slot.id]; return [pos, slot.id, it.language, it.skill, slot.repeat ? 1 : 0, a.verdict, a.fix, a.own_split, a.seconds, a.answered_at]; }
+    const p = DATA.contrast_mode.pairs[slot.id];
+    return [pos, slot.id, p.language, p.policy, slot.repeat ? 1 : 0, a.same_meaning, a.should_flag, a.note, a.seconds, a.answered_at];
+  });
+  const text = "﻿" + [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  link.download = `soma-buddy-${items ? "items" : "contrast"}-review-${DATA.version}.csv`;
+  document.body.appendChild(link); link.click(); link.remove();
+}
+
+document.addEventListener("keydown", (e) => {
+  const inBox = e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT";
+  if (e.target.id === "split" && e.key === "Enter") {
+    e.preventDefault();
+    const v = e.target.value.trim();
+    if (!v) return;
+    draft().own_split = v;
+    renderItem(mode().pos);
+    return;
+  }
+  if (e.key === "Enter" && !e.shiftKey && mode().pos < sequence().length) { e.preventDefault(); next(); return; }
+  if (inBox) return;
+  if (e.key === "ArrowLeft") { back(); return; }
+  if (!["1", "2", "3"].includes(e.key) || mode().pos >= sequence().length) return;
+  e.preventDefault();
+  if (state.mode === "items") {
+    if (document.querySelector(".verdicts button:disabled")) return;
+    setVerdict(VERDICTS[e.key]);
+  } else {
+    answerPair(activeQuestion(), e.key);
+  }
+});
+
+$("#tab-items").onclick = () => { state.mode = "items"; save(); render(); };
+$("#tab-contrast").onclick = () => { state.mode = "contrast"; save(); render(); };
+$("#export").onclick = exportCsv;
+$("#reset").onclick = () => {
+  if (!confirm("Clear every saved answer in this mode?")) return;
+  state[state.mode] = { pos: 0, answers: {} }; pending = {}; save(); render();
+};
+renderRules();
+if (Object.keys(state.items.answers).length + Object.keys(state.contrast.answers).length) $("details.rules").open = false;
+render();
+</script>
+</body>
+</html>

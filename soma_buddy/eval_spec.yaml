@@ -354,6 +354,20 @@ item_review:
   rule: an item marked ambiguous or wrong is fixed and re-reviewed, or dropped, before the pilot counts; the
     reviewed item set is uploaded to data.repo and its commit SHA is the one every pilot run names
   applies_to: the pilot now, and every final eval item before the first trained model is scored
+  verdict_rules:
+    correct: answerable from the story, one defensible answer, natural Kiswahili or English for a Kenyan child,
+      age-appropriate
+    ambiguous: more than one defensible answer, or unclear wording
+    wrong: the key is wrong, the item is not answerable from the story, the language is unnatural, or the content
+      is not suitable
+  tool: one offline HTML page (data embedded, no network), uploaded to data.repo under review/; one item at a time
+    with the automatic pre-checks and the full source story; a syllable item's key stays hidden until the reviewer
+    types their own split; about 10% of items come back as hidden repeats for an intra-rater check; seconds per
+    item are logged; contrast pairs are a second mode. Built by soma_buddy.review_page; pre-checks in
+    soma_buddy.review_checks use lingua-language-detector 2.2.0 (restricted to English and Kiswahili) and rapidfuzz 3.14.7
+  consistency: exact match and Cohen's kappa between each hidden repeat and its first verdict; below 0.8, the kinds
+    of items with disagreements are shown to the participant before any verdict is applied
+  reviewers: one native Kiswahili speaker (the participant); recorded with the consistency score in the writeup
 item_analysis:
   when: after the base-model pilot, before any trained model is scored; rule fixed here before any result exists
   per_item: the pass rate of the item's own skill over 9 replies (3 base models x 3 seeds); length_level and the
