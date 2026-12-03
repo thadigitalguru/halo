@@ -44,7 +44,7 @@ TRAINING_REF = _pinned(
 
 app = modal.App("soma-buddy-eval")
 volume = modal.Volume.from_name("soma-buddy-eval", create_if_missing=True, version=2)
-hf_secret = modal.Secret.from_name("huggingface")
+hf_secret = modal.Secret.from_name(SPEC["runs"]["modal_secret"])
 
 
 def _image(reference: str) -> modal.Image:
@@ -72,7 +72,9 @@ def _now() -> str:
 def _hf_token() -> str:
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
     if not token:
-        raise RuntimeError("the Modal secret 'huggingface' holds neither HF_TOKEN nor HUGGING_FACE_HUB_TOKEN")
+        raise RuntimeError(
+            f"the Modal secret {SPEC['runs']['modal_secret']!r} holds neither HF_TOKEN nor HUGGING_FACE_HUB_TOKEN"
+        )
     return token
 
 

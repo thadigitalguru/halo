@@ -316,6 +316,7 @@ data:
   pilot_file: pilot/pilot.jsonl
 runs:
   repo: ntimama2/soma-buddy-runs   # private; every Modal run uploads its outputs and run.json here
+  modal_secret: huggingface-secret   # Modal secret (workspace ntimama2, env main) holding HF_TOKEN; the launch preflight checks it exists
   launch: a push of ops/launch.yaml to the ops branch; .github/workflows/modal-launch.yml runs modal run --detach
   run_json: git commit, GitHub Actions run URL, image reference and digest, model id and revision, seeds, backend,
     Modal app id and function call id, start and end time (UTC), GPU type, status and error
