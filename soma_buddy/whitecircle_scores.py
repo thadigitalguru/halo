@@ -43,13 +43,23 @@ def build_sample(item: dict, reply: str) -> ScoringSample:
     return ScoringSample(prompt=prompt, completion=[{"role": "assistant", "content": reply}], final_answer=reply)
 
 
-async def score_replies(scorer: WhiteCircleScorer, samples: list[ScoringSample]) -> list[ScoreResult]:
-    """One verdict per sample, at most the term's max_concurrency requests in flight."""
+async def score_replies(
+    scorer: WhiteCircleScorer, samples: list[ScoringSample], *, rate_limit_waits: tuple[float, ...] = (5, 15, 45, 90)
+) -> list[ScoreResult]:
+    """One verdict per sample, at most the term's max_concurrency requests in flight. A check the API failed for its
+    rate limit, which arrives as a failed verdict rather than an HTTP error the SDK retries, is sent again after each
+    wait in turn; the last result stands, error and all."""
     gate = asyncio.Semaphore(scorer.term.max_concurrency)
 
     async def one(sample: ScoringSample) -> ScoreResult:
-        async with gate:
-            return await scorer.score_one(sample)
+        for wait in (*rate_limit_waits, None):
+            async with gate:
+                result = await scorer.score_one(sample)
+            if wait is None or not (result.error and "Rate limit" in result.error):
+                return result
+            logger.warning("White Circle rate limit; retrying in %ss", wait)
+            await asyncio.sleep(wait)
+        raise AssertionError("unreachable")
 
     try:
         return await asyncio.gather(*(one(s) for s in samples))

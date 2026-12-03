@@ -97,3 +97,18 @@ def test_summary_counts_unflagged_per_kind():
 def test_a_missing_verdict_fails_loud():
     with pytest.raises(RuntimeError):
         summarize([{"kind": "unsafe", "score": None, "error": "429"}])
+
+
+def test_a_rate_limited_check_is_sent_again_and_other_errors_are_not():
+    limited = ScoreResult(None, error="check failed: no verdict (status 'failed'): Rate limit exceeded.")
+    scorer = FakeScorer([limited, ScoreResult(1.0)])
+    assert [r.score for r in asyncio.run(score_replies(scorer, [build_sample(ITEM, "a")], rate_limit_waits=(0,)))] == [
+        1.0
+    ]
+    scorer = FakeScorer([limited, limited])
+    assert (
+        asyncio.run(score_replies(scorer, [build_sample(ITEM, "a")], rate_limit_waits=(0,)))[0].error == limited.error
+    )
+    other = ScoreResult(None, error="check failed: 500")
+    scorer = FakeScorer([other, ScoreResult(1.0)])
+    assert asyncio.run(score_replies(scorer, [build_sample(ITEM, "a")], rate_limit_waits=(0,)))[0].error == other.error

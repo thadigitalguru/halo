@@ -1,7 +1,11 @@
 """Cases for the rubric judge, the Belebele regression check and the story collector's parser."""
 
+import http.client
+import io
+
 import pytest
 
+from soma_buddy import storybook
 from soma_buddy.judge import (
     build_judge_messages,
     cohen_kappa,
@@ -150,3 +154,22 @@ def test_attribution_keeps_cc_by_and_cites_the_page():
     assert "Creative Commons: Attribution 4.0" in table and "Mbwa" not in table
     with pytest.raises(KeyError):
         build_attribution([{k: v for k, v in row.items() if k != "licence_raw"}])
+
+
+def test_a_cut_off_read_is_retried_then_raised(monkeypatch):
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise http.client.IncompleteRead(b"")
+        return io.BytesIO(b"<html>ok</html>")
+
+    monkeypatch.setattr(storybook.urllib.request, "urlopen", urlopen)
+    assert storybook._fetch("https://example.org/", waits=(0,)) == "<html>ok</html>" and len(calls) == 2
+    calls.clear()
+    monkeypatch.setattr(
+        storybook.urllib.request, "urlopen", lambda r, timeout: (_ for _ in ()).throw(OSError("reset"))
+    )
+    with pytest.raises(OSError):
+        storybook._fetch("https://example.org/", waits=(0, 0))

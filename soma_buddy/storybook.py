@@ -5,6 +5,7 @@ python -m soma_buddy.storybook --languages 1079,1133 --output <stories.jsonl out
 
 import argparse
 import html
+import http.client
 import json
 import logging
 import re
@@ -59,10 +60,19 @@ def parse_story(page: str) -> dict:
     }
 
 
-def _fetch(url: str) -> str:
+def _fetch(url: str, waits: tuple[float, ...] = (5, 20, 60)) -> str:
+    """The page's text; a dropped connection or a cut-off read is retried after each wait in turn, then raised."""
     request = urllib.request.Request(url, headers={"User-Agent": "soma-buddy-research-crawler"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read().decode("utf-8", errors="replace")
+    for wait in (*waits, None):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.read().decode("utf-8", errors="replace")
+        except (OSError, http.client.HTTPException) as error:
+            if wait is None:
+                raise
+            logger.warning("retrying %s in %ss: %r", url, wait, error)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def collect(language_codes: list[str], output: Path) -> None:
@@ -80,7 +90,7 @@ def collect(language_codes: list[str], output: Path) -> None:
             time.sleep(REQUEST_INTERVAL_S)
             try:
                 story = parse_story(_fetch(url))
-            except (ValueError, OSError) as error:
+            except (ValueError, OSError, http.client.HTTPException) as error:
                 logger.warning("skipping %s: %s", url, error)
                 continue
             row = {
