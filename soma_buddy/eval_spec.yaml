@@ -280,6 +280,10 @@ split:
   story_split: soma_buddy/splits/asb_story_split.json, every approved African Storybook id split by language
     with soma_buddy.items.assign_units, seed 0, before any item existed (sw 120 final, 30 pilot; en 100 final)
   licence_filter: only stories whose own page says CC BY are used; CC BY-NC stories are dropped from every side
+  licence_verified: 2026-12-03 crawl of every story's own viewer page, licence line stored raw (soma-buddy-eval
+    stories/ at 0fbbb4e); 1,353 CC BY, 67 NonCommercial, 73 empty pages with no story; usable units after the
+    filter are sw final 112 of 120, sw pilot 29 of 30 (the pilot items use only these 29), sw train 313 of 328,
+    en final 87 of 100, en train 812 of 915
   pilot_units: MySoma's 10 storybooks and the 30 sw pilot stories are burned, so they never reach the final eval
   rule: a unit is on one side only; eval units are drawn first, at random, seed 0
   training_sources: SFT and RL rows are written from train-split stories only (story_split side train); every
