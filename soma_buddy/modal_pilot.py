@@ -249,8 +249,8 @@ def _items(revision: str, limit: int) -> str:
 
 
 def estimated_spend(parts: list[dict], now: float, usd_per_hour: float) -> float:
-    """Dollars spent by GPU parts, each counted from its spawn to its end (or now): an upper bound, since queueing
-    and image pulls count too."""
+    """Dollars spent by GPU parts, each counted from its spawn to its end (or now). It reads low against Modal's
+    bill, which the spec's meter_correction makes up."""
     return sum(((part["ended"] or now) - part["spawned"]) / 3600 * usd_per_hour for part in parts)
 
 
@@ -287,7 +287,7 @@ def orchestrate(kind: str, run: dict, params: dict) -> list[dict]:
         return records
     budget = SPEC["plan"]["budget"]
     cap = budget["lines"]["pilot_parity"]["cap_usd"]
-    usd_per_hour = budget["rates_usd_per_gpu_hour"]["h200"] * budget["overhead_factor"]
+    usd_per_hour = budget["rates_usd_per_gpu_hour"]["h200"] * budget["overhead_factor"] * budget["meter_correction"]
     items = _items(params["items"], params["limit"])
     functions = {"transformers": generate_transformers, "vllm": generate_vllm}
     parts = []

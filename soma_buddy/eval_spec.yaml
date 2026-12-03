@@ -13,16 +13,19 @@ plan:
     # is an estimate, corrected from the pilot's measured cost before any training launch. Each training launch
     # is costed and approved by the participant before it starts; every job keeps a hard timeout.
     total_usd: 228.76  # Modal partner credits; the workspace spend cap matches
-    spent_usd: 1.29  # measured: smoke app ap-KODcO0dKbwW3at90QkySVt 0.65, load check ap-qKmKmlTm1MghzdeQpGnATM 0.63
+    spent_usd: 5.36  # measured: smoke app ap-KODcO0dKbwW3at90QkySVt 0.65, load check ap-qKmKmlTm1MghzdeQpGnATM 0.63,
+                     # pilot ap-T49ibFbKDTQ5pWYsU4kAwD 4.07, failed launches 0.01
     rates_usd_per_gpu_hour: {h200: 4.99, b200: 7.49, b300: 8.99, h100: 4.29, l40s: 1.99}  # measured, billing rates
     overhead_factor: 1.1  # measured: CPU, memory and egress add 1-10% to GPU cost on the smoke and load-check apps
+    meter_correction: 1.08  # measured: Modal billed the pilot $4.07 where the orchestrator's spawn-to-end meter
+                            # read $3.80 (x1.071); the spend cap applies the rounded-up ratio
     reserve_usd: 34.31  # 15% of total, for reruns
     lines:
       pilot_parity:
         cap_usd: 25  # enforced: the orchestrator cancels every unfinished part once its metered spend reaches it
         estimate_usd: 18
-        metered_usd: 3.80  # measured by the orchestrator, spawn to end of each part, x overhead_factor: an upper
-                           # bound; Modal's billing figure replaces it once the report covers 22:00-23:00 UTC
+        actual_usd: 4.07  # measured: Modal billing report, app ap-T49ibFbKDTQ5pWYsU4kAwD (H200 4.02, CPU 0.03,
+                          # memory 0.01); the orchestrator's meter read 3.80, so it undercounts
         measured: 12 parts in parallel, 7.5 min wall; 1,926 GPU-seconds inside the parts (73-285 s each)
         basis: 9 transformers parts (3 tracks x 3 seeds, 140 items) plus a temperature-0 pass on each seed-0 part,
           and 3 vLLM parity parts, on one H200 each; ~15 min per part is an estimate from the load check's
@@ -42,10 +45,10 @@ plan:
         basis: documented ~17,206 tok/s/GPU at 64k on B300; SFT plus DPO on one H200 (0.45x B300, an estimate)
       final_eval:
         estimate_usd: 20  # corrected 2026-12-03 from 45 after the pilot
-        basis: the pilot cost $3.80 metered for 24 settings of 140 items, ~$0.16 a setting with cold starts;
+        basis: the pilot cost $4.07 for 24 settings of 140 items, ~$0.16 a setting with cold starts;
           the final set is ~580 items (4 x 100 deterministic + 3 x 60 judge), ~4.1x the pilot, and needs 18
           settings (3 tracks x base and trained x 3 seeds), ~$12, plus the local judge, an estimate
-    unallocated_usd: 46.2  # freed by the pilot (25 - 3.80) and final_eval (45 - 20); assigned only with the
+    unallocated_usd: 45.93  # freed by the pilot (25 - 4.07) and final_eval (45 - 20); assigned only with the
                            # participant's yes at a training launch
     overflow: Hugging Face Jobs offers H200 (1, 2, 4 or 8 GPUs) at $5.00 per GPU-hour, no H100 or B200; the
       account's credit balance is not visible through the API. The AWS keys in the agent's environment are
