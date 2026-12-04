@@ -17,19 +17,27 @@ from pathlib import Path
 
 import modal
 import yaml
+from huggingface_hub import hf_hub_download
 
 from soma_buddy.modal_pilot import (
     OUT_ROOT,
+    SERVING_REF,
     SPEC,
     TRAINING_REF,
     VOLUME_ROOT,
+    _hf_token,
+    _model,
     _recorded,
     _run,
+    _run_settings,
+    _serve,
     _upload,
+    _wait_healthy,
     app,
     control_image,
     estimated_spend,
     hf_secret,
+    serving_image,
     training_image,
     volume,
 )
@@ -315,6 +323,41 @@ def nccl_peer(run: dict, rank: int) -> dict:
     return _recorded(f"train-smoke/nccl-rank{rank}", {**run, "rank": rank}, TRAINING_REF, body)
 
 
+# Train-split items only, pinned by commit; never an eval item.
+TRAIN_ITEMS = (
+    "ntimama2/soma-buddy-train",
+    "items/sw_syllables_items.jsonl",
+    "340aa6a342d9535d54d4141977d1d96b8545ade9",
+)
+SPREAD_PROMPTS = 50
+SPREAD_SEEDS = 8  # the GRPO config's num_generations
+
+
+@app.function(image=serving_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
+              timeout=25 * 60)  # fmt: skip
+def reward_spread(run: dict) -> dict:
+    """SPREAD_SEEDS base-Gemma replies to each of SPREAD_PROMPTS train items, sampled on vLLM at the GRPO config's
+    rollout temperature; the reward is computed from the uploaded generations, outside the container."""
+    model = _model("ft-gemma")
+    config = yaml.safe_load((CONFIGS / "gemma-env-grpo.yaml").read_text())
+    repo, path, revision = TRAIN_ITEMS
+    lines = Path(hf_hub_download(repo, path, repo_type="dataset", revision=revision, token=_hf_token())).read_text()
+    items = "".join(lines.splitlines(keepends=True)[:SPREAD_PROMPTS])
+    settings = [[config["rollout_temperature"], seed] for seed in range(SPREAD_SEEDS)]
+
+    def body(out: Path) -> dict:
+        server = _serve(model, model.get("vllm_flags", []), out / "vllm.log")
+        try:
+            _wait_healthy(server, timeout_s=15 * 60)
+            return _run_settings(model, items, out, settings, "vllm")
+        finally:
+            server.terminate()
+            volume.commit()
+
+    return _recorded("reward-spread/ft-gemma", {**run, "track": "ft-gemma", "model": model, "train_items": TRAIN_ITEMS,
+                     "settings": settings}, SERVING_REF, body)  # fmt: skip
+
+
 def _smoke_items() -> list[dict]:
     return json.loads((CONFIGS / "smoke_items.json").read_text())
 
@@ -343,6 +386,8 @@ def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
     )
     if "gptoss-diag" in steps:
         groups.append((False, [("gptoss-diag", gptoss_diag, (run, _smoke_items()))]))
+    if "reward-spread" in steps:
+        groups.append((False, [("reward-spread", reward_spread, (run,))]))
     if "nccl" in steps:
         groups.append((True, [(f"nccl-rank{r}", nccl_peer, (run, r)) for r in (0, 1)]))
     for collective, group in groups:

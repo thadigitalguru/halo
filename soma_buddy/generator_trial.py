@@ -48,13 +48,20 @@ def trial_items(stories: dict[str, dict], train_units: list[str], seed: int = 0)
     return items
 
 
-def complete(model: str, messages: list[dict]) -> str:
+def complete(model: str, messages: list[dict], attempts: int = 3) -> str:
+    """The reply text; a reply that comes back empty (a reasoning model out of tokens) is asked for again."""
     body = json.dumps({"model": model, "messages": messages, **SAMPLING, **MODEL_SAMPLING.get(model, {})}).encode()
     request = urllib.request.Request(
         ENDPOINT, data=body, headers={"Content-Type": "application/json", "Authorization": "Bearer proxy-injected"}
     )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return json.loads(response.read())["choices"][0]["message"]["content"].strip()
+    for _ in range(attempts):
+        with urllib.request.urlopen(request, timeout=180) as response:
+            choice = json.loads(response.read())["choices"][0]
+        if (choice["message"].get("content") or "").strip():
+            return choice["message"]["content"].strip()
+    raise RuntimeError(
+        f"{model} returned no reply text in {attempts} attempts (last finish: {choice.get('finish_reason')})"
+    )
 
 
 def build_sheet(items: list[dict], replies: dict[str, dict[str, str]], seed: int = 1) -> tuple[str, dict]:
