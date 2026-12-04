@@ -295,6 +295,11 @@ dist.destroy_process_group()
 # OCI and no TCP connection got through. Modal refuses a cloud pin and the region us-east-1 on this account, so the
 # placement probe below records whether both ranks share a cloud.
 NCCL_REGION = "us-east"
+# NCCL across two containers: the training image's aws-ofi-nccl plugin claims the network and has no EFA NIC to use
+# on Modal, so the first all-reduce hangs after init (train-smoke nccl, 2026-12-04T14:44Z); the socket transport over
+# the i6pn interface is forced. The trainer-to-vLLM weight sync takes the same settings.
+I6PN_NCCL_ENV = {"NCCL_NET": "Socket", "NCCL_SOCKET_IFNAME": "eth1", "NCCL_SOCKET_FAMILY": "AF_INET6",
+                 "NCCL_IB_DISABLE": "1"}  # fmt: skip
 PROBE_PORT = NCCL_PORT + 1
 PROBE_SECONDS = 120
 
@@ -366,12 +371,7 @@ def nccl_peer(run: dict, rank: int) -> dict:
             report["tcp_seconds"] = _probe(address)
         (out / "placement.json").write_text(json.dumps(report, indent=2))
         # Two containers on one worker share hostname and boot id, NCCL's default host id, so it is made unique.
-        env = {
-            "NCCL_SOCKET_FAMILY": "AF_INET6",
-            "NCCL_DEBUG": "INFO",
-            "NCCL_IB_DISABLE": "1",
-            "NCCL_HOSTID": f"{socket.gethostname()}{own}",
-        }
+        env = {**I6PN_NCCL_ENV, "NCCL_DEBUG": "INFO", "NCCL_HOSTID": f"{socket.gethostname()}{own}"}
         log = out / "nccl.log"
         with log.open("w") as fh:
             result = subprocess.run(
