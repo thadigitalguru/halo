@@ -385,6 +385,11 @@ item_review:
   consistency: exact match and Cohen's kappa between each hidden repeat and its first verdict; below 0.8, the kinds
     of items with disagreements are shown to the participant before any verdict is applied
   reviewers: one native Kiswahili speaker (the participant); recorded with the consistency score in the writeup
+  blinding: pilot ran before review; reviewer blind to pilot outputs until verdicts were submitted. Item changes
+    come from the participant's review only, never from pilot replies, scores or item-analysis flags
+  first_pass: soma_buddy/review/items_review_v1.csv, submitted 2026-12-04 at 09.36 UTC; 140 items, 14 hidden repeats,
+    median 9.1 s per answer; repeat agreement 9/14 exact (0.64), kappa -0.17 (skewed, 121 of 140 marked correct);
+    below the 0.8 floor, so no verdict is applied until the participant has seen where the repeats disagree
 item_analysis:
   when: after the base-model pilot, before any trained model is scored; rule fixed here before any result exists
   per_item: the pass rate of the item's own skill over 9 replies (3 base models x 3 seeds); length_level and the

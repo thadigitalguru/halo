@@ -1,6 +1,7 @@
 """African Storybook collection: the approved book list and each story's text and licence from its viewer page.
 
 python -m soma_buddy.storybook --languages 1079,1133 --output <stories.jsonl outside the repository>
+python -m soma_buddy.storybook --repair <any.jsonl>   # undo double encoding in every string of every row, in place
 """
 
 import argparse
@@ -14,6 +15,8 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
+import ftfy
+
 logger = logging.getLogger(__name__)
 
 SITE = "https://africanstorybook.org"
@@ -25,12 +28,36 @@ LANGUAGE_CODES = {"1079": "sw", "1133": "en"}
 CC_LICENCE = re.compile(r"Creative Commons:?\s*(Attribution[^<\n]*)", re.I)
 RECORD = re.compile(r"bookItemsAppr\.push\((\{.*?\})\);", re.S)
 FIELD = re.compile(r'(\w+):"((?:[^"\\]|\\.)*)"')
+# UTF-8 read as cp1252 and encoded again: "â€" opens a curly quote, dash or ellipsis, and "Â" or "Ã" followed by a
+# byte from U+0080-U+00BF or by white space is a broken accent or space. A lone "Â" before a letter is genuine
+# ("!Âu", a Khoekhoe name).
+MOJIBAKE = re.compile("â€|[ÂÃ][\u0080-\u00bf]|Â(?=\\s)|Â$")
+
+
+def repair_text(text: str) -> str:
+    """Undo double encoding in text MOJIBAKE flags, keeping curly quotes curly; other text is returned unchanged."""
+    if not MOJIBAKE.search(text):
+        return text
+    fixed = ftfy.fix_text(text, uncurl_quotes=False, normalization="NFC").replace("\u00a0", " ")
+    # A broken non-breaking space whose second byte is gone leaves "Â" alone before white space.
+    return re.sub(r"Â(?=\s|$)", "", fixed)
+
+
+def repair_row(value):
+    """repair_text applied to every string inside a JSON value."""
+    if isinstance(value, str):
+        return repair_text(value)
+    if isinstance(value, list):
+        return [repair_row(v) for v in value]
+    if isinstance(value, dict):
+        return {k: repair_row(v) for k, v in value.items()}
+    return value
 
 
 def _text(fragment: str) -> str:
     fragment = re.sub(r"<br\s*/?>", "\n", fragment, flags=re.I)
-    # The site double-encodes some non-breaking spaces, which arrive as "Â" plus one.
-    fragment = html.unescape(fragment).replace("\u00c2\u00a0", " ").replace("\u00a0", " ")
+    # The site double-encodes some text; see MOJIBAKE.
+    fragment = repair_text(html.unescape(fragment)).replace("\u00a0", " ")
     lines = (re.sub(r"<[^>]+>", "", line).strip() for line in fragment.split("\n"))
     return "\n".join(line for line in lines if line)
 
@@ -136,9 +163,19 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--languages", default=",".join(LANGUAGE_CODES), help="African Storybook language codes")
-    parser.add_argument("--output", type=Path, required=True, help="the stories JSONL, written or read")
+    parser.add_argument("--output", type=Path, help="the stories JSONL, written or read")
     parser.add_argument("--attribution", type=Path, help="write the attribution table and licence report here")
+    parser.add_argument("--repair", type=Path, help="a JSONL file to repair in place")
     args = parser.parse_args()
+    if args.repair:
+        rows = [json.loads(line) for line in args.repair.read_text(encoding="utf-8").splitlines() if line.strip()]
+        repaired = [repair_row(row) for row in rows]
+        args.repair.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in repaired), encoding="utf-8")
+        logger.info("repaired %d of %d rows in %s", sum(a != b for a, b in zip(rows, repaired, strict=True)), len(rows),
+                    args.repair)  # fmt: skip
+        return
+    if args.output is None:
+        parser.error("--output is required unless --repair is given")
     if args.attribution:
         rows = [json.loads(line) for line in args.output.read_text().splitlines()]
         args.attribution.write_text(build_attribution(rows))
