@@ -1,0 +1,40 @@
+# Soma Buddy SFT on Qwen3.5-9B, text only: LoRA on the attention and MLP projections, one H200.
+# Launch: python scripts/training/sft.py soma_buddy/configs/qwen-sft.yaml
+model_name_or_path: Qwen/Qwen3.5-9B
+model_revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a
+text_only_model: true              # the tutor reads and writes text; the vision tower stays out of the build
+attn_implementation: flash_attention_2
+
+dataset:
+- ntimama2/soma-buddy-train:sft
+conversation_field: messages
+test_size: 0.05
+assistant_message_template: "<|im_start|>assistant\n"
+pad_token: <|endoftext|>
+eos_token: <|im_end|>
+
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+packing: true
+max_length: 4096
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+num_train_epochs: 2.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+output_dir: /vol/runs/qwen-sft
+save_strategy: epoch
+eval_strategy: epoch
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+remove_unused_columns: false

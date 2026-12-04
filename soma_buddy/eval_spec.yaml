@@ -107,6 +107,26 @@ backends:
     b_within_ci_t02: {ft-gemma: 14/15, ft-gpt-oss: 13/15, ft-hf: 13/15}
     b_caveat: provisional; checked against each run's own bootstrap CI, not the paired bootstrap named above, and
       several misses are a rate of 1.0 whose CI is [1, 1]; redone on the reviewed items with the paired bootstrap
+    b_paired_t02: {ft-gemma: 5/5, ft-gpt-oss: 5/5, ft-hf: 5/5}  # deterministic verdicts whose paired 95% CI of the
+      # transformers-minus-vLLM pass rate holds 0; per item, the mean over seeds 0-2, 10,000 resamples of items, all 140
+      # pilot items (the reviewed set waits for the verdicts); redone on the reviewed items once they are applied
+    gpt_oss_diagnosis: |-
+      Not the chat template: the rendered prompts are byte-identical on all 140 items. Not the answer cutter: on the
+      46 items whose raw output matches once end tokens are stripped, the cut reply matches too, and none of the 18
+      verdict disagreements has matching raw output. Not truncation: every output on both backends reaches the final
+      channel. The outputs part during decoding, 55 times in the analysis channel and 39 in the final one, at a median
+      30% of the way through, and the 18 disagreements split 10 passed by transformers and 8 by vLLM. That is
+      numerical divergence of greedy decoding: vLLM runs the MXFP4 experts in its kernel, transformers dequantizes
+      them to bf16, and gpt-oss writes its analysis channel first, so it decodes more tokens before the reply than
+      the other tracks
+  parity_threshold:
+    written: 2026-12-04, after the pilot's parity run, so it binds the final eval and later runs, not the pilot
+    rule: verdict agreement at temperature 0 >= 95% per track, and the paired 95% CI of every deterministic
+      verdict's backend difference holds 0
+    if_missed: the track's reported scores come from the canonical backend alone; its other-backend numbers are
+      reported as a diagnostic, never mixed in or offered as equivalent
+    pilot_against_it: ft-gemma 212/220 (96.4%) meets it; ft-hf 214/220 (97.3%) meets it; ft-gpt-oss 202/220
+      (91.8%) misses it; paired CI holds 0 on 5/5 verdicts for every track
 serving:
   image: public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0
   digest: sha256:d52223b873a9e58f281591b1fb1f149d8fd5a75da2ed44ddb6cf18c729f930db

@@ -43,10 +43,11 @@ def _minhash(text: str) -> MinHash:
 
 
 def row_text(row: dict) -> str:
-    """A training row's text: its non-system message contents, or its ``text`` field."""
-    if "messages" in row:
-        return "\n".join(m["content"] for m in row["messages"] if m["role"] != "system")
-    return row["text"]
+    """A training row's text: its non-system message contents, its GRPO ``prompt``, or its ``text`` field."""
+    messages = row.get("messages") or (row["prompt"] if isinstance(row.get("prompt"), list) else None)
+    if messages is not None:
+        return "\n".join(m["content"] for m in messages if m["role"] != "system")
+    return row["prompt"] if "prompt" in row else row["text"]
 
 
 def item_text(item: dict) -> str:
