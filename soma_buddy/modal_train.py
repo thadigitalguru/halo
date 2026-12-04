@@ -328,8 +328,17 @@ def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
     # A step's parts run together; the first failed step ends the launch, the cap ends it at once. Independent parts
     # all finish, while a collective's peers are cancelled at its first failure, since they can no longer succeed.
     groups = (
-        [(False, [(f"sft-{t}", SFT_FUNCTIONS[t], (run, _smoke_items())) for t in SFT_FUNCTIONS])]
-        if "sft" in steps
+        [
+            (
+                False,
+                [
+                    (f"sft-{t}", SFT_FUNCTIONS[t], (run, _smoke_items()))
+                    for t in SFT_FUNCTIONS
+                    if "sft" in steps or f"sft-{t}" in steps
+                ],
+            )
+        ]
+        if any(step.startswith("sft") for step in steps)
         else []
     )
     if "gptoss-diag" in steps:

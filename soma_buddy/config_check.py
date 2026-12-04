@@ -12,6 +12,7 @@ import yaml
 from trl import DPOConfig, GRPOConfig, SFTConfig
 
 from halo.configs.grpo_environmental import AsyncRolloutConfig, EnvironmentalGRPOScriptArguments, EnvironmentConfig
+from halo.configs.grpo_offline import OfflineGRPOConfig, OfflineGRPOScriptArguments
 from halo.configs.parallelism_arguments import ParallelismArguments
 from halo.configs.parser import HaloArgumentParser
 from halo.configs.preference import DPOScriptArguments
@@ -23,6 +24,7 @@ from soma_buddy.environment import ENVIRONMENT_TYPE  # importing it registers so
 DATACLASSES = {
     "sft": (SFTScriptArguments, SFTConfig, ModelArguments, ParallelismArguments),
     "dpo": (DPOScriptArguments, DPOConfig, ModelArguments, ParallelismArguments),
+    "offline-grpo": (OfflineGRPOScriptArguments, OfflineGRPOConfig, ModelArguments, ParallelismArguments),
     "env-grpo": (EnvironmentalGRPOScriptArguments, EnvironmentConfig, AsyncRolloutConfig, GRPOConfig, ModelArguments,
                  ParallelismArguments),
 }  # fmt: skip
