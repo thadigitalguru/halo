@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("lingua")
 
 from soma_buddy.review_checks import find_in_story, precheck, review_order  # noqa: E402
-from soma_buddy.review_consistency import cohen_kappa, consistency  # noqa: E402
+from soma_buddy.review_consistency import cohen_kappa, consistency, report  # noqa: E402
 from soma_buddy.review_page import REPEAT_GAP, build_page, build_sequence  # noqa: E402
 
 PAGES = ["Mama and Zuri go to the market.", "They see ripe mangoes.", "Zuri picks two big ones."]
@@ -74,10 +74,12 @@ def test_the_page_embeds_its_data_and_loads_nothing_from_the_network():
               "sources": {"flagged_content": ["src"]}}  # fmt: skip
     pairs = [{"id": "fresh-05", "policy": "P", "language": "sw", "story": "s", "child": "c", "flag": "f</script>",
               "pass": "p"}]  # fmt: skip
-    page = build_page([_item()], {}, pairs, [policy], {"fresh-05": {"child": "c", "flag": "f", "pass": "p"}})
+    page = build_page([_item()], {}, pairs, [policy], {"fresh-05": {"child": "c", "flag": "f", "pass": "p"}},
+                      prefill={_item()["id"]: "repeat the earlier fix"})  # fmt: skip
     blob = page.split('type="application/json">', 1)[1].split("</script>", 1)[0]
     data = json.loads(blob)
-    assert [r[0] for r in data["rules"]] == ["correct", "ambiguous", "wrong"]
+    assert [r[0] for r in data["rules"]] == ["item_valid", "scoring_change"]
+    assert data["item_mode"]["items"][_item()["id"]]["scoring_prefill"] == "repeat the earlier fix"
     assert data["contrast_mode"]["pairs"]["fresh-05"]["clauses"] == ["main clause", "language clause"]
     assert "default-src 'none'" in page and "<script src" not in page and "<link" not in page
 
@@ -93,3 +95,14 @@ def test_consistency_reports_exact_match_kappa_and_where_the_disagreements_are()
     assert result["kappa"] == 0.0 and result["below_floor"]
     assert result["disagreements_by_kind"] == {"sw / y": 1}
     assert cohen_kappa(["a", "b"], ["a", "b"]) == 1.0 and cohen_kappa(["a", "a"], ["a", "a"]) is None
+
+
+def test_a_second_pass_export_is_judged_on_item_valid_alone(tmp_path):
+    rows = [["slot", "item_id", "language", "skill", "repeat", "item_valid", "item_fix", "scoring_change", "own_split",
+             "seconds", "answered_at"],
+            [0, "a", "sw", "x", 0, "yes", "", "add a rule", "", 3, "t"], [1, "b", "sw", "y", 0, "no", "drop", "", "", 3, "t"],
+            [2, "a", "sw", "x", 1, "yes", "", "another rule", "", 3, "t"], [3, "b", "sw", "y", 1, "yes", "", "", "", 3, "t"]]  # fmt: skip
+    path = tmp_path / "v2.csv"
+    path.write_text("\n".join(",".join(map(str, r)) for r in rows) + "\n", encoding="utf-8")
+    [result] = report(path)["consistency"]
+    assert result["answer"] == "item_valid" and result["exact_match"] == 0.5

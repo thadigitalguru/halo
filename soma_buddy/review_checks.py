@@ -7,23 +7,17 @@ import json
 import re
 from pathlib import Path
 
-from lingua import Language, LanguageDetectorBuilder
 from rapidfuzz import fuzz
 
 from soma_buddy.kiswahili import syllabify
+from soma_buddy.language import language_id
 from soma_buddy.scoring import length_level, plain_words
 
-LANGUAGES = {"en": Language.ENGLISH, "sw": Language.SWAHILI}
 # A fuzzy partial match at or above this score counts as the text appearing in the story (absorbs inflection and
 # punctuation; an exact whole-word hit scores 100).
 SUPPORT_SCORE = 90
-# Below this probability of its stated language, against the other one, a text is flagged.
-LANGUAGE_FLOOR = 0.5
 MOJIBAKE = re.compile("[ÂÃ]|â€")
 CONFIDENCE_LEVELS = ((3, "high"), (2, "medium"), (-99, "low"))
-
-_detector = LanguageDetectorBuilder.from_languages(*LANGUAGES.values()).build()
-
 
 def full_story(item: dict, stories: dict[str, dict]) -> dict:
     """{title, pages, source} of the item's whole story: the crawled African Storybook page for an ``asb:`` unit,
@@ -75,14 +69,6 @@ def syllable_agreement(item: dict) -> dict | None:
     ours = syllabify(item["selected_word"])
     key = item["gold"]["syllables"]
     return {"check": "syllabifier agrees with the key", "ok": ours == key, "detail": "-".join(ours)}
-
-
-def language_id(text: str, language: str) -> dict:
-    """The probability of ``language`` against the other eval language, by lingua restricted to English and
-    Kiswahili (over all languages, short Kiswahili questions come back as Bosnian or Latin)."""
-    values = {c.language: c.value for c in _detector.compute_language_confidence_values(text)}
-    probability = values.get(LANGUAGES[language], 0.0)
-    return {"probability": round(probability, 3), "ok": probability >= LANGUAGE_FLOOR}
 
 
 def _key_text(item: dict) -> str:

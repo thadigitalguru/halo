@@ -13,8 +13,9 @@ from pathlib import Path
 
 # Below this, on exact match or kappa, the disagreements are shown before any verdict is applied.
 CONSISTENCY_FLOOR = 0.8
-# The column each export is judged on, then any other answer column it carries.
-ANSWER_COLUMNS = {"item_id": ["verdict"], "pair_id": ["should_flag", "same_meaning"]}
+# The columns each export is judged on; an item export is judged on its first present column only (item_valid from
+# the second pass on, verdict in the first).
+ANSWER_COLUMNS = {"item_id": ["item_valid", "verdict"], "pair_id": ["should_flag", "same_meaning"]}
 
 
 def cohen_kappa(first: list[str], second: list[str]) -> float | None:
@@ -57,7 +58,8 @@ def report(path: Path) -> dict:
     return {
         "file": path.name, "answered": len(seconds), "slots": len(rows),
         "median_seconds": round(statistics.median(seconds), 1) if seconds else None,
-        "consistency": [consistency(rows, id_column, answer) for answer in ANSWER_COLUMNS[id_column]],
+        "consistency": [consistency(rows, id_column, a) for a in ANSWER_COLUMNS[id_column] if a in rows[0]][:1]
+        if id_column == "item_id" else [consistency(rows, id_column, a) for a in ANSWER_COLUMNS[id_column]],
     }  # fmt: skip
 
 

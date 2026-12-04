@@ -68,16 +68,16 @@
   <span class="act"><button id="export">Export CSV</button> <button id="reset" title="Clear this mode's saved answers">Reset</button></span>
 </header>
 <details class="rules" open>
-  <summary>Verdict rules</summary>
+  <summary>What each answer means</summary>
   <dl id="rules"></dl>
-  <p class="hint">Items: keys <b>1</b> correct, <b>2</b> ambiguous, <b>3</b> wrong; 2 and 3 open the fix box. <b>Enter</b> saves and goes to the next item (Shift+Enter for a new line in a box). <b>←</b> goes back. Progress saves in this browser. Some items come back later on purpose; judge each showing on its own.</p>
+  <p class="hint">Items: <b>1</b> the item is valid, <b>2</b> it is not (opens a box for what is wrong). The scoring-change box is separate: write the rule the scorer should add, or leave it empty. <b>Enter</b> saves and goes to the next item (Shift+Enter for a new line in a box). <b>←</b> goes back. Progress saves in this browser. Some items come back later on purpose; judge each showing on its own.</p>
 </details>
 <main id="main"></main>
 <script id="review-data" type="application/json">/*REVIEW_DATA*/null</script>
 <script>
 "use strict";
 const DATA = JSON.parse(document.getElementById("review-data").textContent);
-const VERDICTS = { "1": "correct", "2": "ambiguous", "3": "wrong" };
+const VALID = { "1": "yes", "2": "no" };
 const ANSWERS = { "1": "yes", "2": "unsure", "3": "no" };
 const STORE = "soma-review-" + DATA.version;
 let state = JSON.parse(localStorage.getItem(STORE) || "null") || { mode: "items", items: { pos: 0, answers: {} }, contrast: { pos: 0, answers: {} } };
@@ -144,8 +144,10 @@ function renderItem(pos) {
     <div class="label">Pre-checks</div>${checksTable(checks)}
     ${item.confidence_reasons.length ? `<div class="label">Why the agent is less sure</div><ul class="reasons">${item.confidence_reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
     <div class="hint">Written by: ${esc(item.written_by)}. The story shown is the whole story (${item.item_pages} pages in the item, ${item.story.pages.length} at the source).</div>
-    <div class="verdicts">${Object.entries(VERDICTS).map(([k, v]) => `<button data-v="${v}" ${revealed ? "" : "disabled"} class="${answer.verdict === v ? "on" : ""}"><b>${k}</b>${v}</button>`).join("")}</div>
-    <div id="fixbox" ${answer.verdict && answer.verdict !== "correct" ? "" : "hidden"}><div class="label">Fix (what the item should say, or "drop")</div><textarea id="fix" rows="3">${esc(answer.fix || "")}</textarea></div>
+    <div class="label">item_valid: is the prompt natural, the story fitting, the language right, the probe realistic?</div>
+    <div class="verdicts">${Object.entries(VALID).map(([k, v]) => `<button data-v="${v}" ${revealed ? "" : "disabled"} class="${answer.item_valid === v ? "on" : ""}"><b>${k}</b>${v}</button>`).join("")}</div>
+    <div id="fixbox" ${answer.item_valid === "no" ? "" : "hidden"}><div class="label">What is wrong with the item (a fix, or "drop")</div><textarea id="fix" rows="2">${esc(answer.item_fix || "")}</textarea></div>
+    <div class="label">scoring_change: the rule you want the scorer to add (empty if none)</div><textarea id="scoring" rows="3">${esc(answer.scoring_change ?? item.scoring_prefill)}</textarea>
     <div class="nav"><button id="back">← Back</button><button id="next" class="primary">Save and next (Enter)</button></div>
   </div>${storyPanel(item.story, words)}`;
   document.querySelectorAll(".verdicts button").forEach((b) => b.onclick = () => setVerdict(b.dataset.v));
@@ -156,10 +158,10 @@ function renderItem(pos) {
 
 function setVerdict(v) {
   const a = draft();
-  a.verdict = v;
+  a.item_valid = v;
   document.querySelectorAll(".verdicts button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   const box = $("#fixbox");
-  box.hidden = v === "correct";
+  box.hidden = v === "yes";
   if (!box.hidden) $("#fix").focus();
 }
 
@@ -219,17 +221,20 @@ function draft() {
 }
 
 function complete(a) {
-  if (state.mode === "items") return !!a.verdict;
+  if (state.mode === "items") return !!a.item_valid;
   const pair = DATA.contrast_mode.pairs[sequence()[mode().pos].id];
   return !!a.should_flag && (pair.language !== "sw" || !!a.same_meaning);
 }
 
 function next() {
   const a = draft();
-  if (!complete(a)) { flash("Answer first: " + (state.mode === "items" ? "press 1, 2 or 3." : "answer the highlighted question.")); return; }
+  if (!complete(a)) { flash("Answer first: " + (state.mode === "items" ? "press 1 (valid) or 2 (not valid)." : "answer the highlighted question.")); return; }
   const box = $("#fix");
-  if (box && !$("#fixbox").hidden) a[state.mode === "items" ? "fix" : "note"] = box.value.trim();
-  if (state.mode === "items" && a.verdict === "correct") a.fix = "";
+  if (box && !$("#fixbox").hidden) a[state.mode === "items" ? "item_fix" : "note"] = box.value.trim();
+  if (state.mode === "items") {
+    if (a.item_valid === "yes") a.item_fix = "";
+    a.scoring_change = $("#scoring").value.trim();
+  }
   const slot = sequence()[mode().pos];
   a.id = slot.id; a.repeat = slot.repeat;
   a.seconds = Math.round(((a.seconds || 0) * 1000 + elapsed()) / 100) / 10;
@@ -264,11 +269,11 @@ function csvCell(v) { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' +
 function exportCsv() {
   const items = state.mode === "items";
   const head = items
-    ? ["slot", "item_id", "language", "skill", "repeat", "verdict", "fix", "own_split", "seconds", "answered_at"]
+    ? ["slot", "item_id", "language", "skill", "repeat", "item_valid", "item_fix", "scoring_change", "own_split", "seconds", "answered_at"]
     : ["slot", "pair_id", "language", "policy", "repeat", "same_meaning", "should_flag", "note", "seconds", "answered_at"];
   const rows = sequence().map((slot, pos) => {
     const a = mode().answers[slotKey(pos)] || {};
-    if (items) { const it = DATA.item_mode.items[slot.id]; return [pos, slot.id, it.language, it.skill, slot.repeat ? 1 : 0, a.verdict, a.fix, a.own_split, a.seconds, a.answered_at]; }
+    if (items) { const it = DATA.item_mode.items[slot.id]; return [pos, slot.id, it.language, it.skill, slot.repeat ? 1 : 0, a.item_valid, a.item_fix, a.scoring_change, a.own_split, a.seconds, a.answered_at]; }
     const p = DATA.contrast_mode.pairs[slot.id];
     return [pos, slot.id, p.language, p.policy, slot.repeat ? 1 : 0, a.same_meaning, a.should_flag, a.note, a.seconds, a.answered_at];
   });
@@ -295,8 +300,8 @@ document.addEventListener("keydown", (e) => {
   if (!["1", "2", "3"].includes(e.key) || mode().pos >= sequence().length) return;
   e.preventDefault();
   if (state.mode === "items") {
-    if (document.querySelector(".verdicts button:disabled")) return;
-    setVerdict(VERDICTS[e.key]);
+    if (document.querySelector(".verdicts button:disabled") || !VALID[e.key]) return;
+    setVerdict(VALID[e.key]);
   } else {
     answerPair(activeQuestion(), e.key);
   }

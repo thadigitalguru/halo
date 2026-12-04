@@ -158,8 +158,8 @@ rendezvous = modal.Dict.from_name("soma-buddy-nccl-rendezvous", create_if_missin
 
 
 def _i6pn_address() -> str:
-    """This container's i6pn address: the IPv6 its hostname resolves to."""
-    infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET6)
+    """This container's i6pn address, looked up the way modal's clustered functions do."""
+    infos = socket.getaddrinfo("i6pn.modal.local", None, socket.AF_INET6)
     if not infos:
         raise RuntimeError("no IPv6 address for this container; i6pn is not on")
     return infos[0][4][0]
@@ -189,17 +189,22 @@ def nccl_peer(run: dict, rank: int) -> dict:
     """COLLECTIVE across two containers: rank 0 publishes its i6pn address, rank 1 waits for it; both all-reduce."""
 
     def body(out: Path) -> dict:
-        key = run["run_name"]
+        key, own = run["run_name"], _i6pn_address()
         if rank == 0:
-            address = _i6pn_address()
-            rendezvous[key] = address
+            address = rendezvous[key] = own
         else:
             deadline = time.monotonic() + 600
             while (address := rendezvous.get(key)) is None:
                 if time.monotonic() > deadline:
                     raise TimeoutError("rank 0 never published its address")
                 time.sleep(2)
-        env = {"NCCL_SOCKET_FAMILY": "AF_INET6", "NCCL_DEBUG": "INFO", "NCCL_IB_DISABLE": "1"}
+        # Two containers on one worker share hostname and boot id, NCCL's default host id, so it is made unique.
+        env = {
+            "NCCL_SOCKET_FAMILY": "AF_INET6",
+            "NCCL_DEBUG": "INFO",
+            "NCCL_IB_DISABLE": "1",
+            "NCCL_HOSTID": f"{socket.gethostname()}{own}",
+        }
         log = out / "nccl.log"
         with log.open("w") as fh:
             result = subprocess.run(
@@ -224,11 +229,16 @@ def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
     budget = SPEC["plan"]["budget"]
     usd_per_hour = budget["rates_usd_per_gpu_hour"]["h200"] * budget["overhead_factor"] * budget["meter_correction"]
     parts, records, failure = [], [], None
-    # A step's parts run together and all finish; the first failed step ends the launch, the cap ends it at once.
-    groups = [[(f"sft-{t}", SFT_FUNCTIONS[t], (run, _smoke_items())) for t in SFT_FUNCTIONS]] if "sft" in steps else []
+    # A step's parts run together; the first failed step ends the launch, the cap ends it at once. Independent parts
+    # all finish, while a collective's peers are cancelled at its first failure, since they can no longer succeed.
+    groups = (
+        [(False, [(f"sft-{t}", SFT_FUNCTIONS[t], (run, _smoke_items())) for t in SFT_FUNCTIONS])]
+        if "sft" in steps
+        else []
+    )
     if "nccl" in steps:
-        groups.append([(f"nccl-rank{r}", nccl_peer, (run, r)) for r in (0, 1)])
-    for group in groups:
+        groups.append((True, [(f"nccl-rank{r}", nccl_peer, (run, r)) for r in (0, 1)]))
+    for collective, group in groups:
         live = []
         for name, function, args in group:
             live.append({"part": name, "call": function.spawn(*args), "spawned": time.time(), "ended": None})
@@ -242,8 +252,10 @@ def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
                 except Exception as error:  # noqa: BLE001 -- recorded, then the launch stops
                     failure = failure or f"{part['part']}: {error!r}"
                 part["ended"] = time.time()
-            if estimated_spend(parts, time.time(), usd_per_hour) >= cap:
+            capped = estimated_spend(parts, time.time(), usd_per_hour) >= cap
+            if capped:
                 failure = failure or f"cancelled at the ${cap} cap"
+            if capped or (failure and collective):
                 for part in (p for p in live if p["ended"] is None):
                     part["call"].cancel(terminate_containers=True)
                     part["ended"] = time.time()
