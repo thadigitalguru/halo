@@ -474,6 +474,10 @@ rl_fallback:  # pre-registered 2026-12-04, before any RL run
     outside CP is supported for offline GRPO (agent-docs/training-methods/grpo/offline.md), and LoRA has run on
     Gemma 4 26B (agent-docs/models/README.md). The one-GPU LoRA shape is parsed by soma_buddy.config_check but has
     not run; a smoke runs before any full run
+  reward_spread_2026_12_04: base Gemma, 50 train sw_syllables prompts x 8 seeds at temperature 1.0, scored with
+    reply_grade (run 20261204T144330Z-train-smoke-5876a7b9); 14 of 50 prompts tie (28%; 13 at 1.0, 1 at 0.25),
+    under the 40% alert; mean reward 0.821, mean within-prompt stdev 0.137, median range 0.25; syllable pass 0.818,
+    length_level pass 0.83. Only syllable prompts were sampled, so the safety and comprehension rewards are unmeasured
   why_grpo_not_dpo: offline GRPO keeps all 8 scored replies per prompt with group-relative advantages, where DPO keeps
     one pair; a group whose 8 rewards tie gives advantage 0 under both
 item_analysis:
