@@ -294,7 +294,7 @@ dist.destroy_process_group()
 # i6pn links containers within one region of one cloud: unpinned, one rank landed on AWS and its peer on OCI, both
 # in us-east, and no TCP connection got through (train-smoke nccl, 2026-12-04T14:35Z).
 NCCL_REGION = "us-east"
-NCCL_CLOUD = "oci"
+NCCL_CLOUD = "aws"
 PROBE_PORT = NCCL_PORT + 1
 PROBE_SECONDS = 120
 
