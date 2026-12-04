@@ -291,8 +291,10 @@ dist.destroy_process_group()
 """
 
 
-# i6pn links containers within one region, so both ranks are pinned to the same one.
+# i6pn links containers within one region of one cloud: unpinned, one rank landed on AWS and its peer on OCI, both
+# in us-east, and no TCP connection got through (train-smoke nccl, 2026-12-04T14:35Z).
 NCCL_REGION = "us-east"
+NCCL_CLOUD = "oci"
 PROBE_PORT = NCCL_PORT + 1
 PROBE_SECONDS = 120
 
@@ -334,7 +336,15 @@ def _probe(address: str) -> float:
     raise TimeoutError(f"no TCP connection to [{address}]:{PROBE_PORT} over i6pn within {PROBE_SECONDS}s")
 
 
-@app.function(image=trainer_image, gpu="H200", secrets=[hf_secret], timeout=15 * 60, i6pn=True, region=NCCL_REGION)
+@app.function(
+    image=trainer_image,
+    gpu="H200",
+    secrets=[hf_secret],
+    timeout=15 * 60,
+    i6pn=True,
+    region=NCCL_REGION,
+    cloud=NCCL_CLOUD,
+)
 def nccl_peer(run: dict, rank: int) -> dict:
     """COLLECTIVE across two containers: rank 0 publishes its i6pn address and placement, rank 1 waits for them,
     checks a plain TCP connection, then both all-reduce."""
