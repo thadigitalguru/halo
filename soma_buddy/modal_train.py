@@ -368,6 +368,9 @@ def nccl_peer(run: dict, rank: int) -> dict:
                 time.sleep(2)
             address, report["peer_placement"] = peer["address"], peer["placement"]
             (out / "placement.json").write_text(json.dumps(report, indent=2))
+            if peer["placement"]["cloud_provider"] != placement["cloud_provider"]:
+                raise RuntimeError(f"the ranks landed on two clouds, {placement['cloud_provider']} and "
+                                   f"{peer['placement']['cloud_provider']}; i6pn does not cross clouds, relaunch")  # fmt: skip
             report["tcp_seconds"] = _probe(address)
         (out / "placement.json").write_text(json.dumps(report, indent=2))
         # Two containers on one worker share hostname and boot id, NCCL's default host id, so it is made unique.
