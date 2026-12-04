@@ -65,14 +65,15 @@ def complete(model: str, messages: list[dict], attempts: int = 3) -> str:
 
 
 def build_sheet(items: list[dict], replies: dict[str, dict[str, str]], seed: int = 1) -> tuple[str, dict]:
-    """The blind sheet's HTML and its key (prompt id -> label -> model)."""
+    """The blind sheet's HTML and its key (prompt id -> label -> model). Markdown bold, which only some models write,
+    is dropped from the shown text so formatting does not identify a model; the stored replies keep it."""
     rng, key, blocks = random.Random(seed), {}, []
     for item in items:
         models = list(CANDIDATES)
         rng.shuffle(models)
         key[item["id"]] = dict(zip("ABC", models, strict=True))
         options = "".join(
-            f'<div class="r"><b>{label}</b> {html.escape(replies[item["id"]][m])}'
+            f'<div class="r"><b>{label}</b> {html.escape(replies[item["id"]][m].replace("**", ""))}'
             f'<label><input type="radio" name="{item["id"]}" value="{label}"> most natural</label></div>'
             for label, m in key[item["id"]].items()
         )
