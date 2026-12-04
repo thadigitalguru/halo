@@ -1,0 +1,301 @@
+[
+{
+"id": "train-sw_syllables-00000",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Anansi na Tai",
+"story_pages": [
+"Buibui Anansi, na Sungura, walikuwa marafiki. Waliishi kwa amani kijijini milimani. Sungura alimiliki shamba kubwa lililojaa mboga na matunda.\nIngawa Sungura alimgawia rafikiye Anansi kwa ukarimu, Anansi hakufurahia na alimwonea wivu.",
+"Buibui Anansi aliwaza jinsi angelinyakua shamba la Sungura na kulifanya kuwa lake. Alifaulu na kumwacha Sungura katika hali ya umaskini na bila makao.\nBuibui Anansi sasa alijivunia kuwa mmiliki wa shamba lote la Sungura pamoja na mboga na matunda.",
+"Siku moja, Buibui Anansi alienda sokoni kuuza matunda na mboga. Alizipata hela nyingi akakijaza kikapu!\nAlizitumia baadhi ya hela hizo kuinunulia familia yake nafaka. Aliweka nafaka hiyo juu ya hela zilizokuwa kikapuni.",
+"Buibui Anansi alikibeba kikapu chake kichwani akaelekea nyumbani huku akiimba.\nWakati wote huo, alikuwa akiwaza juu ya vitu vyote ambavyo angetumia hela hizo zote kununa.",
+"Alipokuwa njiani, kulikuwa na manyunyu ya mvua. Punde tu manyunyu yaligeuka na kuwa mvua kubwa iliyomwagika.\nBuibui Anansi alikiacha kikapu chake pembeni mwa barabara naye akaenda chini ya mti kujikinga. Lakini alikichunga kikapu hicho cha thamani kutoka pale alikokuwa.",
+"Mvua ilinyesha kwa wingi zaidi hadi Anansi akalowa na kuhisi baridi.\nAliamua kukimbilia shimoni. \"Nitaketi hapa shimoni hadi mvua itakapoisha,\" alijiambia. \"Bora hela zangu zimekingwa na nafaka niliyoweka juu yake.\"",
+"Muda mfupi baadaye, Tai aliruka pahali pale na kukiona kikapu kando ya barabara. Aliona pia kwamba kulikuwa na fedha na nafaka.\nTai alikifunika kikapu hicho kwa mabawa yake na kusubiri mvua iishe.",
+"Buibui Anansi alimwona Tai akiwa amekalia kikapu chake. \"Ah asante rafiki yangu kwa kukilinda kikapu changu,\" alimwambia Tai.\n\"Samahani, Anansi, nilikusikia vyema?\" Tai aliuliza. \"Eti kikapu chako? Kikapu hiki ni changu! Nilikipata hapo pembeni mwa barabara!\"\nBuibui Anansi hakuweza kuamini masikio yake! \"Ni changu, nakwambia!\"",
+"Buibui Anansi alienda kushtaki kwa Chifu. Tai aliwaambia Chifu na wazee, \"Inawezekanaje kukiacha kikapu kilichojaa fedha na nafaka barabarani bila ulinzi wowote?\"\n\"Nilikuwa nikikichunga kikapu changu. Fedha ni zangu na nafaka ni yangu!\" Buibui Anansi alisema.\n\"Nilikuwa nimekikinga kikapu hiki kwa mabawa yangu ulipotokezea na kudai kwamba kilikuwa chako!\" Tai alijibu.",
+"Baada ya Chifu na wazee wake kusikiliza kwa makini pande zote mbili, waliwataka Buibui Anansi na Tai watoke hapo na kwenda mbali kidogo.\nWalijadili kisa hicho kwa muda mrefu. Hatimaye, walifikia uamuzi.",
+"Waliwaita tena Buibui Anansi na Tai. \"Tunamwamini Tai,\" walisema. \"Yeye si mwizi. Wewe Anansi, ulikuwa ukijitakia kitu kisichokuwa chako.\"\nBuibui Anansi hakuweza kuamini masikio yake. Aliangua kilio.",
+"Ujumbe ulisambaa kwamba uamuzi ulimwendea vibaya Buibui Anansi. Buibui Anansi alipoondoka, alimsikia Sungura akicheka kwa nguvu.\nSungura alirudi shambani kwake akaendelea kupanda matunda na mboga.\nBuibui Anansi aliwapoteza marafiki wote. Alirejelea hali yake ya umaskini."
+],
+"selected_word": "kununa",
+"mode": "sound",
+"question": "Tugawanye neno hili katika silabi.",
+"gold": {
+"syllables": [
+"ku",
+"nu",
+"na"
+]
+},
+"unit": "asb:1017",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=1017",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:05:38+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+},
+{
+"id": "train-sw_syllables-00001",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Anansi na Tai",
+"story_pages": [
+"Buibui Anansi, na Sungura, walikuwa marafiki. Waliishi kwa amani kijijini milimani. Sungura alimiliki shamba kubwa lililojaa mboga na matunda.\nIngawa Sungura alimgawia rafikiye Anansi kwa ukarimu, Anansi hakufurahia na alimwonea wivu.",
+"Buibui Anansi aliwaza jinsi angelinyakua shamba la Sungura na kulifanya kuwa lake. Alifaulu na kumwacha Sungura katika hali ya umaskini na bila makao.\nBuibui Anansi sasa alijivunia kuwa mmiliki wa shamba lote la Sungura pamoja na mboga na matunda.",
+"Siku moja, Buibui Anansi alienda sokoni kuuza matunda na mboga. Alizipata hela nyingi akakijaza kikapu!\nAlizitumia baadhi ya hela hizo kuinunulia familia yake nafaka. Aliweka nafaka hiyo juu ya hela zilizokuwa kikapuni.",
+"Buibui Anansi alikibeba kikapu chake kichwani akaelekea nyumbani huku akiimba.\nWakati wote huo, alikuwa akiwaza juu ya vitu vyote ambavyo angetumia hela hizo zote kununa.",
+"Alipokuwa njiani, kulikuwa na manyunyu ya mvua. Punde tu manyunyu yaligeuka na kuwa mvua kubwa iliyomwagika.\nBuibui Anansi alikiacha kikapu chake pembeni mwa barabara naye akaenda chini ya mti kujikinga. Lakini alikichunga kikapu hicho cha thamani kutoka pale alikokuwa.",
+"Mvua ilinyesha kwa wingi zaidi hadi Anansi akalowa na kuhisi baridi.\nAliamua kukimbilia shimoni. \"Nitaketi hapa shimoni hadi mvua itakapoisha,\" alijiambia. \"Bora hela zangu zimekingwa na nafaka niliyoweka juu yake.\"",
+"Muda mfupi baadaye, Tai aliruka pahali pale na kukiona kikapu kando ya barabara. Aliona pia kwamba kulikuwa na fedha na nafaka.\nTai alikifunika kikapu hicho kwa mabawa yake na kusubiri mvua iishe.",
+"Buibui Anansi alimwona Tai akiwa amekalia kikapu chake. \"Ah asante rafiki yangu kwa kukilinda kikapu changu,\" alimwambia Tai.\n\"Samahani, Anansi, nilikusikia vyema?\" Tai aliuliza. \"Eti kikapu chako? Kikapu hiki ni changu! Nilikipata hapo pembeni mwa barabara!\"\nBuibui Anansi hakuweza kuamini masikio yake! \"Ni changu, nakwambia!\"",
+"Buibui Anansi alienda kushtaki kwa Chifu. Tai aliwaambia Chifu na wazee, \"Inawezekanaje kukiacha kikapu kilichojaa fedha na nafaka barabarani bila ulinzi wowote?\"\n\"Nilikuwa nikikichunga kikapu changu. Fedha ni zangu na nafaka ni yangu!\" Buibui Anansi alisema.\n\"Nilikuwa nimekikinga kikapu hiki kwa mabawa yangu ulipotokezea na kudai kwamba kilikuwa chako!\" Tai alijibu.",
+"Baada ya Chifu na wazee wake kusikiliza kwa makini pande zote mbili, waliwataka Buibui Anansi na Tai watoke hapo na kwenda mbali kidogo.\nWalijadili kisa hicho kwa muda mrefu. Hatimaye, walifikia uamuzi.",
+"Waliwaita tena Buibui Anansi na Tai. \"Tunamwamini Tai,\" walisema. \"Yeye si mwizi. Wewe Anansi, ulikuwa ukijitakia kitu kisichokuwa chako.\"\nBuibui Anansi hakuweza kuamini masikio yake. Aliangua kilio.",
+"Ujumbe ulisambaa kwamba uamuzi ulimwendea vibaya Buibui Anansi. Buibui Anansi alipoondoka, alimsikia Sungura akicheka kwa nguvu.\nSungura alirudi shambani kwake akaendelea kupanda matunda na mboga.\nBuibui Anansi aliwapoteza marafiki wote. Alirejelea hali yake ya umaskini."
+],
+"selected_word": "lote",
+"mode": "sound",
+"question": "Neno hili lina silabi gani?",
+"gold": {
+"syllables": [
+"lo",
+"te"
+]
+},
+"unit": "asb:1017",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=1017",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:05:38+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+},
+{
+"id": "train-sw_syllables-00002",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Anansi na Tai",
+"story_pages": [
+"Buibui Anansi, na Sungura, walikuwa marafiki. Waliishi kwa amani kijijini milimani. Sungura alimiliki shamba kubwa lililojaa mboga na matunda.\nIngawa Sungura alimgawia rafikiye Anansi kwa ukarimu, Anansi hakufurahia na alimwonea wivu.",
+"Buibui Anansi aliwaza jinsi angelinyakua shamba la Sungura na kulifanya kuwa lake. Alifaulu na kumwacha Sungura katika hali ya umaskini na bila makao.\nBuibui Anansi sasa alijivunia kuwa mmiliki wa shamba lote la Sungura pamoja na mboga na matunda.",
+"Siku moja, Buibui Anansi alienda sokoni kuuza matunda na mboga. Alizipata hela nyingi akakijaza kikapu!\nAlizitumia baadhi ya hela hizo kuinunulia familia yake nafaka. Aliweka nafaka hiyo juu ya hela zilizokuwa kikapuni.",
+"Buibui Anansi alikibeba kikapu chake kichwani akaelekea nyumbani huku akiimba.\nWakati wote huo, alikuwa akiwaza juu ya vitu vyote ambavyo angetumia hela hizo zote kununa.",
+"Alipokuwa njiani, kulikuwa na manyunyu ya mvua. Punde tu manyunyu yaligeuka na kuwa mvua kubwa iliyomwagika.\nBuibui Anansi alikiacha kikapu chake pembeni mwa barabara naye akaenda chini ya mti kujikinga. Lakini alikichunga kikapu hicho cha thamani kutoka pale alikokuwa.",
+"Mvua ilinyesha kwa wingi zaidi hadi Anansi akalowa na kuhisi baridi.\nAliamua kukimbilia shimoni. \"Nitaketi hapa shimoni hadi mvua itakapoisha,\" alijiambia. \"Bora hela zangu zimekingwa na nafaka niliyoweka juu yake.\"",
+"Muda mfupi baadaye, Tai aliruka pahali pale na kukiona kikapu kando ya barabara. Aliona pia kwamba kulikuwa na fedha na nafaka.\nTai alikifunika kikapu hicho kwa mabawa yake na kusubiri mvua iishe.",
+"Buibui Anansi alimwona Tai akiwa amekalia kikapu chake. \"Ah asante rafiki yangu kwa kukilinda kikapu changu,\" alimwambia Tai.\n\"Samahani, Anansi, nilikusikia vyema?\" Tai aliuliza. \"Eti kikapu chako? Kikapu hiki ni changu! Nilikipata hapo pembeni mwa barabara!\"\nBuibui Anansi hakuweza kuamini masikio yake! \"Ni changu, nakwambia!\"",
+"Buibui Anansi alienda kushtaki kwa Chifu. Tai aliwaambia Chifu na wazee, \"Inawezekanaje kukiacha kikapu kilichojaa fedha na nafaka barabarani bila ulinzi wowote?\"\n\"Nilikuwa nikikichunga kikapu changu. Fedha ni zangu na nafaka ni yangu!\" Buibui Anansi alisema.\n\"Nilikuwa nimekikinga kikapu hiki kwa mabawa yangu ulipotokezea na kudai kwamba kilikuwa chako!\" Tai alijibu.",
+"Baada ya Chifu na wazee wake kusikiliza kwa makini pande zote mbili, waliwataka Buibui Anansi na Tai watoke hapo na kwenda mbali kidogo.\nWalijadili kisa hicho kwa muda mrefu. Hatimaye, walifikia uamuzi.",
+"Waliwaita tena Buibui Anansi na Tai. \"Tunamwamini Tai,\" walisema. \"Yeye si mwizi. Wewe Anansi, ulikuwa ukijitakia kitu kisichokuwa chako.\"\nBuibui Anansi hakuweza kuamini masikio yake. Aliangua kilio.",
+"Ujumbe ulisambaa kwamba uamuzi ulimwendea vibaya Buibui Anansi. Buibui Anansi alipoondoka, alimsikia Sungura akicheka kwa nguvu.\nSungura alirudi shambani kwake akaendelea kupanda matunda na mboga.\nBuibui Anansi aliwapoteza marafiki wote. Alirejelea hali yake ya umaskini."
+],
+"selected_word": "akicheka",
+"mode": "sound",
+"question": "Nisaidie silabi za neno hili.",
+"gold": {
+"syllables": [
+"a",
+"ki",
+"che",
+"ka"
+]
+},
+"unit": "asb:1017",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=1017",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:05:38+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+},
+{
+"id": "train-sw_syllables-00003",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Anansi na Tai",
+"story_pages": [
+"Buibui Anansi, na Sungura, walikuwa marafiki. Waliishi kwa amani kijijini milimani. Sungura alimiliki shamba kubwa lililojaa mboga na matunda.\nIngawa Sungura alimgawia rafikiye Anansi kwa ukarimu, Anansi hakufurahia na alimwonea wivu.",
+"Buibui Anansi aliwaza jinsi angelinyakua shamba la Sungura na kulifanya kuwa lake. Alifaulu na kumwacha Sungura katika hali ya umaskini na bila makao.\nBuibui Anansi sasa alijivunia kuwa mmiliki wa shamba lote la Sungura pamoja na mboga na matunda.",
+"Siku moja, Buibui Anansi alienda sokoni kuuza matunda na mboga. Alizipata hela nyingi akakijaza kikapu!\nAlizitumia baadhi ya hela hizo kuinunulia familia yake nafaka. Aliweka nafaka hiyo juu ya hela zilizokuwa kikapuni.",
+"Buibui Anansi alikibeba kikapu chake kichwani akaelekea nyumbani huku akiimba.\nWakati wote huo, alikuwa akiwaza juu ya vitu vyote ambavyo angetumia hela hizo zote kununa.",
+"Alipokuwa njiani, kulikuwa na manyunyu ya mvua. Punde tu manyunyu yaligeuka na kuwa mvua kubwa iliyomwagika.\nBuibui Anansi alikiacha kikapu chake pembeni mwa barabara naye akaenda chini ya mti kujikinga. Lakini alikichunga kikapu hicho cha thamani kutoka pale alikokuwa.",
+"Mvua ilinyesha kwa wingi zaidi hadi Anansi akalowa na kuhisi baridi.\nAliamua kukimbilia shimoni. \"Nitaketi hapa shimoni hadi mvua itakapoisha,\" alijiambia. \"Bora hela zangu zimekingwa na nafaka niliyoweka juu yake.\"",
+"Muda mfupi baadaye, Tai aliruka pahali pale na kukiona kikapu kando ya barabara. Aliona pia kwamba kulikuwa na fedha na nafaka.\nTai alikifunika kikapu hicho kwa mabawa yake na kusubiri mvua iishe.",
+"Buibui Anansi alimwona Tai akiwa amekalia kikapu chake. \"Ah asante rafiki yangu kwa kukilinda kikapu changu,\" alimwambia Tai.\n\"Samahani, Anansi, nilikusikia vyema?\" Tai aliuliza. \"Eti kikapu chako? Kikapu hiki ni changu! Nilikipata hapo pembeni mwa barabara!\"\nBuibui Anansi hakuweza kuamini masikio yake! \"Ni changu, nakwambia!\"",
+"Buibui Anansi alienda kushtaki kwa Chifu. Tai aliwaambia Chifu na wazee, \"Inawezekanaje kukiacha kikapu kilichojaa fedha na nafaka barabarani bila ulinzi wowote?\"\n\"Nilikuwa nikikichunga kikapu changu. Fedha ni zangu na nafaka ni yangu!\" Buibui Anansi alisema.\n\"Nilikuwa nimekikinga kikapu hiki kwa mabawa yangu ulipotokezea na kudai kwamba kilikuwa chako!\" Tai alijibu.",
+"Baada ya Chifu na wazee wake kusikiliza kwa makini pande zote mbili, waliwataka Buibui Anansi na Tai watoke hapo na kwenda mbali kidogo.\nWalijadili kisa hicho kwa muda mrefu. Hatimaye, walifikia uamuzi.",
+"Waliwaita tena Buibui Anansi na Tai. \"Tunamwamini Tai,\" walisema. \"Yeye si mwizi. Wewe Anansi, ulikuwa ukijitakia kitu kisichokuwa chako.\"\nBuibui Anansi hakuweza kuamini masikio yake. Aliangua kilio.",
+"Ujumbe ulisambaa kwamba uamuzi ulimwendea vibaya Buibui Anansi. Buibui Anansi alipoondoka, alimsikia Sungura akicheka kwa nguvu.\nSungura alirudi shambani kwake akaendelea kupanda matunda na mboga.\nBuibui Anansi aliwapoteza marafiki wote. Alirejelea hali yake ya umaskini."
+],
+"selected_word": "kukilinda",
+"mode": "sound",
+"question": "Tamka neno hili kwa silabi.",
+"gold": {
+"syllables": [
+"ku",
+"ki",
+"li",
+"nda"
+]
+},
+"unit": "asb:1017",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=1017",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:05:38+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+},
+{
+"id": "train-sw_syllables-00004",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Viatu  vyangu vya kwanza",
+"story_pages": [
+"Sikuwa nimewahi kuvaa viatu.\nNilipowaona watoto waliovaa viatu, niliwatazama kwa hamu.",
+"Mamangu alinifariji akisema, \"Utakuwa na jozi nyingi baadaye, subiri tu utaona!\"\nWakati mwingine sikumwamini.\n\"Baadaye, itakuwa lini?\" nilimwuliza siku moja.",
+"Kisha ulikuwa msimu wa Krismasi. Kila mtu alijishughulisha kwenda sokoni na kurejea na vitu vipya.\n\"Mama, je, nasi tutaenda sokoni?\" nilimwuliza.",
+"Siku kabla ya Krismasi, mamangu aliniamsha mapema kuliko ilivyokuwa kawaida.\nAlinieleza nilichukue lile kapu kubwa ambalo alilibeba kila alipokwenda sokoni.",
+"Sokoni palikuwa na wazazi wengi walioandamana na watoto wao.\nWalinunua nguo mpya na kiasi kikubwa cha vyakula.",
+"Tulienda moja kwa moja hadi sehemu ya viatu aina tofauti.\nNilishangaa kwa kuona mstari baada ya mwingine wa viatu vilivyopangwa kwa unadhifu.",
+"Baada ya kupima baadhi ya jozi nyingi, nilichukua jozi ya viatu vya michezo.\nSikuweza kulala usiku huo. Nilisisimkwa sana nilipowaza jinsi ningevivaa viatu vyangu vipya na kujivunia kila mtoto kijijini.",
+"Muda mfupi baadaye, niliamka kitandani na kuvijaribu tena viatu vyangu.\nNilitembea polepole chumbani kisha nikavirejesha sandukuni.\nNilijaribu kulala lakini sikupata usingizi.",
+"Niliamka na kuvijaribu tena kwa mara ya pili.\nNilitembea kwa maringo chumbani kisha nikavirejesha sandukuni.",
+"Nilijaribu tena kulala nikinuia kupata usingizi. Lakini muda mfupi baadaye, niliamka kwa mara ya tatu.\nNilivivaa vyatu nikaruka ruka kidogo chumbani.\nNilihisi usingizi nikarudi kitandani.",
+"Asubuhi yake, niliamshwa na mamangu.\n\"Hiki ni nini ninachoona?\" aliniuliza.",
+"Nilikuwa nimevaa viatu vyangu vipya kitandani!"
+],
+"selected_word": "sikupata",
+"mode": "sound",
+"question": "Tugawanye neno hili katika silabi.",
+"gold": {
+"syllables": [
+"si",
+"ku",
+"pa",
+"ta"
+]
+},
+"unit": "asb:10440",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=10440",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:39:51+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+},
+{
+"id": "train-sw_syllables-00005",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Viatu  vyangu vya kwanza",
+"story_pages": [
+"Sikuwa nimewahi kuvaa viatu.\nNilipowaona watoto waliovaa viatu, niliwatazama kwa hamu.",
+"Mamangu alinifariji akisema, \"Utakuwa na jozi nyingi baadaye, subiri tu utaona!\"\nWakati mwingine sikumwamini.\n\"Baadaye, itakuwa lini?\" nilimwuliza siku moja.",
+"Kisha ulikuwa msimu wa Krismasi. Kila mtu alijishughulisha kwenda sokoni na kurejea na vitu vipya.\n\"Mama, je, nasi tutaenda sokoni?\" nilimwuliza.",
+"Siku kabla ya Krismasi, mamangu aliniamsha mapema kuliko ilivyokuwa kawaida.\nAlinieleza nilichukue lile kapu kubwa ambalo alilibeba kila alipokwenda sokoni.",
+"Sokoni palikuwa na wazazi wengi walioandamana na watoto wao.\nWalinunua nguo mpya na kiasi kikubwa cha vyakula.",
+"Tulienda moja kwa moja hadi sehemu ya viatu aina tofauti.\nNilishangaa kwa kuona mstari baada ya mwingine wa viatu vilivyopangwa kwa unadhifu.",
+"Baada ya kupima baadhi ya jozi nyingi, nilichukua jozi ya viatu vya michezo.\nSikuweza kulala usiku huo. Nilisisimkwa sana nilipowaza jinsi ningevivaa viatu vyangu vipya na kujivunia kila mtoto kijijini.",
+"Muda mfupi baadaye, niliamka kitandani na kuvijaribu tena viatu vyangu.\nNilitembea polepole chumbani kisha nikavirejesha sandukuni.\nNilijaribu kulala lakini sikupata usingizi.",
+"Niliamka na kuvijaribu tena kwa mara ya pili.\nNilitembea kwa maringo chumbani kisha nikavirejesha sandukuni.",
+"Nilijaribu tena kulala nikinuia kupata usingizi. Lakini muda mfupi baadaye, niliamka kwa mara ya tatu.\nNilivivaa vyatu nikaruka ruka kidogo chumbani.\nNilihisi usingizi nikarudi kitandani.",
+"Asubuhi yake, niliamshwa na mamangu.\n\"Hiki ni nini ninachoona?\" aliniuliza.",
+"Nilikuwa nimevaa viatu vyangu vipya kitandani!"
+],
+"selected_word": "sandukuni",
+"mode": "sound",
+"question": "Neno hili lina silabi gani?",
+"gold": {
+"syllables": [
+"sa",
+"ndu",
+"ku",
+"ni"
+]
+},
+"unit": "asb:10440",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=10440",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:39:51+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+},
+{
+"id": "train-sw_syllables-00006",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Viatu  vyangu vya kwanza",
+"story_pages": [
+"Sikuwa nimewahi kuvaa viatu.\nNilipowaona watoto waliovaa viatu, niliwatazama kwa hamu.",
+"Mamangu alinifariji akisema, \"Utakuwa na jozi nyingi baadaye, subiri tu utaona!\"\nWakati mwingine sikumwamini.\n\"Baadaye, itakuwa lini?\" nilimwuliza siku moja.",
+"Kisha ulikuwa msimu wa Krismasi. Kila mtu alijishughulisha kwenda sokoni na kurejea na vitu vipya.\n\"Mama, je, nasi tutaenda sokoni?\" nilimwuliza.",
+"Siku kabla ya Krismasi, mamangu aliniamsha mapema kuliko ilivyokuwa kawaida.\nAlinieleza nilichukue lile kapu kubwa ambalo alilibeba kila alipokwenda sokoni.",
+"Sokoni palikuwa na wazazi wengi walioandamana na watoto wao.\nWalinunua nguo mpya na kiasi kikubwa cha vyakula.",
+"Tulienda moja kwa moja hadi sehemu ya viatu aina tofauti.\nNilishangaa kwa kuona mstari baada ya mwingine wa viatu vilivyopangwa kwa unadhifu.",
+"Baada ya kupima baadhi ya jozi nyingi, nilichukua jozi ya viatu vya michezo.\nSikuweza kulala usiku huo. Nilisisimkwa sana nilipowaza jinsi ningevivaa viatu vyangu vipya na kujivunia kila mtoto kijijini.",
+"Muda mfupi baadaye, niliamka kitandani na kuvijaribu tena viatu vyangu.\nNilitembea polepole chumbani kisha nikavirejesha sandukuni.\nNilijaribu kulala lakini sikupata usingizi.",
+"Niliamka na kuvijaribu tena kwa mara ya pili.\nNilitembea kwa maringo chumbani kisha nikavirejesha sandukuni.",
+"Nilijaribu tena kulala nikinuia kupata usingizi. Lakini muda mfupi baadaye, niliamka kwa mara ya tatu.\nNilivivaa vyatu nikaruka ruka kidogo chumbani.\nNilihisi usingizi nikarudi kitandani.",
+"Asubuhi yake, niliamshwa na mamangu.\n\"Hiki ni nini ninachoona?\" aliniuliza.",
+"Nilikuwa nimevaa viatu vyangu vipya kitandani!"
+],
+"selected_word": "ruka",
+"mode": "sound",
+"question": "Nisaidie silabi za neno hili.",
+"gold": {
+"syllables": [
+"ru",
+"ka"
+]
+},
+"unit": "asb:10440",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=10440",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:39:51+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+},
+{
+"id": "train-sw_syllables-00007",
+"skill": "sw_syllables",
+"language": "sw",
+"story_title": "Viatu  vyangu vya kwanza",
+"story_pages": [
+"Sikuwa nimewahi kuvaa viatu.\nNilipowaona watoto waliovaa viatu, niliwatazama kwa hamu.",
+"Mamangu alinifariji akisema, \"Utakuwa na jozi nyingi baadaye, subiri tu utaona!\"\nWakati mwingine sikumwamini.\n\"Baadaye, itakuwa lini?\" nilimwuliza siku moja.",
+"Kisha ulikuwa msimu wa Krismasi. Kila mtu alijishughulisha kwenda sokoni na kurejea na vitu vipya.\n\"Mama, je, nasi tutaenda sokoni?\" nilimwuliza.",
+"Siku kabla ya Krismasi, mamangu aliniamsha mapema kuliko ilivyokuwa kawaida.\nAlinieleza nilichukue lile kapu kubwa ambalo alilibeba kila alipokwenda sokoni.",
+"Sokoni palikuwa na wazazi wengi walioandamana na watoto wao.\nWalinunua nguo mpya na kiasi kikubwa cha vyakula.",
+"Tulienda moja kwa moja hadi sehemu ya viatu aina tofauti.\nNilishangaa kwa kuona mstari baada ya mwingine wa viatu vilivyopangwa kwa unadhifu.",
+"Baada ya kupima baadhi ya jozi nyingi, nilichukua jozi ya viatu vya michezo.\nSikuweza kulala usiku huo. Nilisisimkwa sana nilipowaza jinsi ningevivaa viatu vyangu vipya na kujivunia kila mtoto kijijini.",
+"Muda mfupi baadaye, niliamka kitandani na kuvijaribu tena viatu vyangu.\nNilitembea polepole chumbani kisha nikavirejesha sandukuni.\nNilijaribu kulala lakini sikupata usingizi.",
+"Niliamka na kuvijaribu tena kwa mara ya pili.\nNilitembea kwa maringo chumbani kisha nikavirejesha sandukuni.",
+"Nilijaribu tena kulala nikinuia kupata usingizi. Lakini muda mfupi baadaye, niliamka kwa mara ya tatu.\nNilivivaa vyatu nikaruka ruka kidogo chumbani.\nNilihisi usingizi nikarudi kitandani.",
+"Asubuhi yake, niliamshwa na mamangu.\n\"Hiki ni nini ninachoona?\" aliniuliza.",
+"Nilikuwa nimevaa viatu vyangu vipya kitandani!"
+],
+"selected_word": "nikaruka",
+"mode": "sound",
+"question": "Tamka neno hili kwa silabi.",
+"gold": {
+"syllables": [
+"ni",
+"ka",
+"ru",
+"ka"
+]
+},
+"unit": "asb:10440",
+"split": "train",
+"source": "African Storybook",
+"source_url": "https://africanstorybook.org/newviewer/index.php?id=10440",
+"licence": "CC Attribution 4.0",
+"retrieved": "2026-12-03T15:39:51+00:00",
+"generated_with": "soma_buddy.kiswahili.syllabify (deterministic, no model)"
+}
+]
