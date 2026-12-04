@@ -127,10 +127,8 @@ def _sft(run: dict, track: str, items: list[dict]) -> dict:
 
 # This branch's Halo over the image's: the pinned image predates fixes training needs (the Hopper fallback for fla's
 # gated backward, which Qwen3.5's linear attention takes). The image installs /workspace editable, so these win.
-trainer_image = (
-    training_image.pip_install("openai-harmony")
-    .add_local_dir(REPO_ROOT / "halo", "/workspace/halo")
-    .add_local_dir(REPO_ROOT / "scripts", "/workspace/scripts")
+trainer_image = training_image.add_local_dir(REPO_ROOT / "halo", "/workspace/halo").add_local_dir(
+    REPO_ROOT / "scripts", "/workspace/scripts"
 )
 
 
@@ -235,6 +233,9 @@ def gptoss_diag(run: dict, items: list[dict]) -> dict:
         marker = yaml.safe_load((CONFIGS / SFT_CONFIGS["ft-gpt-oss"]).read_text())["assistant_message_template"]
         log = out / "diag.log"
         with log.open("w") as fh:
+            # The reference renderer, for this diagnosis only; the image's training stack is left as it is.
+            subprocess.run(["python", "-m", "pip", "install", "-q", "openai-harmony"], stdout=fh, stderr=subprocess.STDOUT,
+                           check=True)  # fmt: skip
             result = subprocess.run(
                 ["python", "-c", GPTOSS_DIAG_PROGRAM, model["id"], model["revision"], marker, str(rows)],
                 cwd=TRAINING_SCRIPT_DIR, stdout=fh, stderr=subprocess.STDOUT,
