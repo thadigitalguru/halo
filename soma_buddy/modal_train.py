@@ -44,7 +44,8 @@ SMOKE_ROWS = 8
 SMOKE_STEPS = 10
 NCCL_PORT = 29500
 NCCL_BYTES = 1 << 30
-TRAINING_SCRIPT_DIR = "/workspace"  # where the training image ships Halo's scripts
+TRAINING_SCRIPT_DIR = "/workspace"  # where the training image ships Halo's scripts, installed editable
+REPO_ROOT = SPEC_PATH.parent.parent
 
 
 def smoke_rows(items: list[dict]) -> list[dict]:
@@ -85,15 +86,19 @@ def log_records(log_text: str) -> list[dict]:
 
 
 def sft_summary(records: list[dict]) -> dict:
-    losses = [r["loss"] for r in records if "loss" in r]
-    final = next((r for r in reversed(records) if "train_runtime" in r), {})
-    step_times = [r["step_time_seconds"] for r in records if "step_time_seconds" in r]
-    tokens = [r["step_tokens_per_second"] for r in records if "step_tokens_per_second" in r]
+    """Halo logs each number as a string ('5.778', '1.548e+04'); read them as floats."""
+    losses = [float(r["loss"]) for r in records if "loss" in r]
+    final = next((r for r in reversed(records) if "train_loss" in r), {})
+    step_times = [float(r["step_time_seconds"]) for r in records if "loss" in r and "step_time_seconds" in r]
+    tokens = [float(r["step_tokens_per_second"]) for r in records if "loss" in r and "step_tokens_per_second" in r]
     return {
         "losses": losses, "loss_dropped": losses[-1] < 0.5 * losses[0] if len(losses) >= 2 else None,
         "median_step_seconds": sorted(step_times)[len(step_times) // 2] if step_times else None,
         "median_tokens_per_second": sorted(tokens)[len(tokens) // 2] if tokens else None,
-        "train_runtime_seconds": final.get("train_runtime"),
+        "mean_step_seconds": round(sum(step_times) / len(step_times), 3) if step_times else None,
+        "tokens_per_second_overall": float(final["avg_tokens_per_second"]) if "avg_tokens_per_second" in final else None,
+        "peak_allocated_gb": float(final["training_peak_allocated_gb"]) if "training_peak_allocated_gb" in final else None,
+        "train_runtime_seconds": float(final["train_runtime"]) if "train_runtime" in final else None,
     }  # fmt: skip
 
 
@@ -120,8 +125,15 @@ def _sft(run: dict, track: str, items: list[dict]) -> dict:
                      TRAINING_REF, body)  # fmt: skip
 
 
+# This branch's Halo over the image's: the pinned image predates fixes training needs (the Hopper fallback for fla's
+# gated backward, which Qwen3.5's linear attention takes). The image installs /workspace editable, so these win.
+trainer_image = training_image.add_local_dir(REPO_ROOT / "halo", "/workspace/halo").add_local_dir(
+    REPO_ROOT / "scripts", "/workspace/scripts"
+)
+
+
 def _gpu_function(minutes: int):
-    return app.function(image=training_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
+    return app.function(image=trainer_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
                         timeout=minutes * 60)  # fmt: skip
 
 
@@ -172,7 +184,7 @@ dist.destroy_process_group()
 """
 
 
-@app.function(image=training_image, gpu="H200", secrets=[hf_secret], timeout=15 * 60, i6pn=True)
+@app.function(image=trainer_image, gpu="H200", secrets=[hf_secret], timeout=15 * 60, i6pn=True)
 def nccl_peer(run: dict, rank: int) -> dict:
     """COLLECTIVE across two containers: rank 0 publishes its i6pn address, rank 1 waits for it; both all-reduce."""
 
