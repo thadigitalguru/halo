@@ -17,8 +17,9 @@ plan:
     # is an estimate, corrected from the pilot's measured cost before any training launch. Each training launch
     # is costed and approved by the participant before it starts; every job keeps a hard timeout.
     total_usd: 228.76  # Modal partner credits; the workspace spend cap matches
-    spent_usd: 5.36  # measured: smoke app ap-KODcO0dKbwW3at90QkySVt 0.65, load check ap-qKmKmlTm1MghzdeQpGnATM 0.63,
-                     # pilot ap-T49ibFbKDTQ5pWYsU4kAwD 4.07, failed launches 0.01
+    spent_usd: 16.59  # measured: smoke app ap-KODcO0dKbwW3at90QkySVt 0.65, load check ap-qKmKmlTm1MghzdeQpGnATM 0.63,
+                      # pilot ap-T49ibFbKDTQ5pWYsU4kAwD 4.07, failed launches 0.01; Dec 4 train smokes 11.23 (Modal
+                      # billing report from 2026-12-04, 14 apps: H200 11.14, CPU 0.07, memory 0.02), of their $20 cap
     rates_usd_per_gpu_hour: {h200: 4.99, b200: 7.49, b300: 8.99, h100: 4.29, l40s: 1.99}  # measured, billing rates
     overhead_factor: 1.1  # measured: CPU, memory and egress add 1-10% to GPU cost on the smoke and load-check apps
     meter_correction: 1.08  # measured: Modal billed the pilot $4.07 where the orchestrator's spawn-to-end meter
