@@ -33,9 +33,10 @@ from soma_buddy.modal_pilot import (
     training_image,
     volume,
 )
-from soma_buddy.prompts import build_messages
+from soma_buddy.prompts import SPEC_PATH, build_messages
 
-CONFIGS = Path(__file__).parent / "configs"
+# The package directory, not this file's: Modal runs an entrypoint file from /root, away from its package.
+CONFIGS = SPEC_PATH.parent / "configs"
 SFT_CONFIGS = {"ft-gemma": "gemma-sft.yaml", "ft-gpt-oss": "gptoss-sft.yaml", "ft-hf": "qwen-sft.yaml"}
 # Hard timeouts per part; the gpt-oss load decodes its MXFP4 experts to bf16 on one rank.
 SFT_TIMEOUT_MIN = {"ft-gemma": 40, "ft-gpt-oss": 45, "ft-hf": 30}
@@ -202,8 +203,7 @@ def nccl_peer(run: dict, rank: int) -> dict:
 
 
 def _smoke_items() -> list[dict]:
-    path = Path(__file__).parent / "configs" / "smoke_items.json"
-    return json.loads(path.read_text())
+    return json.loads((CONFIGS / "smoke_items.json").read_text())
 
 
 @app.function(image=control_image, secrets=[hf_secret], timeout=4 * 60 * 60)
