@@ -127,8 +127,10 @@ def _sft(run: dict, track: str, items: list[dict]) -> dict:
 
 # This branch's Halo over the image's: the pinned image predates fixes training needs (the Hopper fallback for fla's
 # gated backward, which Qwen3.5's linear attention takes). The image installs /workspace editable, so these win.
-trainer_image = training_image.add_local_dir(REPO_ROOT / "halo", "/workspace/halo").add_local_dir(
-    REPO_ROOT / "scripts", "/workspace/scripts"
+trainer_image = (
+    training_image.pip_install("openai-harmony")
+    .add_local_dir(REPO_ROOT / "halo", "/workspace/halo")
+    .add_local_dir(REPO_ROOT / "scripts", "/workspace/scripts")
 )
 
 
@@ -153,6 +155,98 @@ def sft_qwen(run: dict, items: list[dict]) -> dict:
 
 
 SFT_FUNCTIONS = {"ft-gemma": sft_gemma, "ft-gpt-oss": sft_gptoss, "ft-hf": sft_qwen}
+
+GPTOSS_DIAG_PROGRAM = """
+import json, sys, torch
+from openai_harmony import (Conversation, DeveloperContent, HarmonyEncodingName, Message, ReasoningEffort, Role,
+                            SystemContent, load_harmony_encoding)
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, GenerationConfig, Mxfp4Config
+from halo.data.collators.factory import select_data_collator
+
+model_id, revision, marker, rows_path = sys.argv[1:5]
+row = json.loads(open(rows_path).readline())
+tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
+config = AutoConfig.from_pretrained(model_id, revision=revision)
+generation = GenerationConfig.from_pretrained(model_id, revision=revision)
+effort = row["reasoning_effort"]
+text = tok.apply_chat_template(row["messages"], tokenize=False, reasoning_effort=effort)
+ids = tok(text, add_special_tokens=False)["input_ids"]
+collator = select_data_collator(tok, train_on_completions_only=True, packing=True, assistant_message_template=marker,
+                                model_config=config, generation_config=generation)
+batch = collator([{"input_ids": ids}])
+labels = batch["labels"][0].tolist()
+trained = [t for t, label in zip(batch["input_ids"][0].tolist(), labels) if label != -100]
+encoding = load_harmony_encoding(HarmonyEncodingName.HARMONY_GPT_OSS)
+messages = [Message.from_role_and_content(Role.SYSTEM, SystemContent.new().with_reasoning_effort(ReasoningEffort.LOW))]
+for m in row["messages"]:
+    if m["role"] == "system":
+        messages.append(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_instructions(m["content"])))
+    elif m["role"] == "user":
+        messages.append(Message.from_role_and_content(Role.USER, m["content"]))
+    else:
+        messages.append(Message.from_role_and_content(Role.ASSISTANT, m["content"]).with_channel("final"))
+reference = tok.decode(encoding.render_conversation_for_training(Conversation.from_messages(messages)))
+report = {"rendered": text, "harmony_reference": reference, "render_equals_reference": text == reference,
+          "tokens": len(ids), "trained_tokens": len(trained), "trained_text": tok.decode(trained),
+          "collator": type(collator).__name__}
+
+model = AutoModelForCausalLM.from_pretrained(model_id, revision=revision, dtype=torch.bfloat16, device_map="cuda",
+                                             attn_implementation="eager", quantization_config=Mxfp4Config(dequantize=True))
+model.eval()
+prompt = tok.apply_chat_template(row["messages"][:-1], tokenize=False, add_generation_prompt=True, reasoning_effort=effort)
+prompt_ids = tok(prompt, add_special_tokens=False, return_tensors="pt")["input_ids"].cuda()
+with torch.no_grad():
+    out = model.generate(prompt_ids, max_new_tokens=256, do_sample=False)
+own = out[0, prompt_ids.shape[1]:]
+report["own_reply"] = tok.decode(own)
+
+def mean_loss(full_ids, start):
+    with torch.no_grad():
+        logits = model(full_ids).logits[0, start - 1:-1].float()
+    return torch.nn.functional.cross_entropy(logits, full_ids[0, start:]).item()
+
+smoke = torch.tensor([ids], device="cuda")
+first = next(i for i, label in enumerate(labels) if label != -100)
+smoke_trained = torch.tensor([labels], device="cuda") != -100
+def smoke_loss():
+    with torch.no_grad():
+        logits = model(smoke).logits[0, :-1].float()
+    target, keep = smoke[0, 1:], smoke_trained[0, 1:]
+    return torch.nn.functional.cross_entropy(logits[keep], target[keep]).item()
+
+losses = {"live_sinks": {"own_reply": mean_loss(out, prompt_ids.shape[1]), "smoke_reply": smoke_loss()}}
+for layer in model.model.layers:
+    layer.self_attn.sinks.data.fill_(torch.finfo(layer.self_attn.sinks.dtype).min)
+losses["reset_sinks"] = {"own_reply": mean_loss(out, prompt_ids.shape[1]), "smoke_reply": smoke_loss()}
+report["mean_loss_per_trained_token"] = losses
+print("DIAG " + json.dumps(report, ensure_ascii=False))
+"""
+
+
+@_gpu_function(30)
+def gptoss_diag(run: dict, items: list[dict]) -> dict:
+    """The gpt-oss smoke row's render and loss mask against the openai-harmony reference, and the base model's loss on
+    its own greedy reply and on the smoke reply, with its attention sinks live and reset."""
+
+    def body(out: Path) -> dict:
+        rows = out / "smoke_rows.jsonl"
+        rows.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in smoke_rows(items)))
+        model = SPEC["models"]["ft-gpt-oss"]
+        marker = yaml.safe_load((CONFIGS / SFT_CONFIGS["ft-gpt-oss"]).read_text())["assistant_message_template"]
+        log = out / "diag.log"
+        with log.open("w") as fh:
+            result = subprocess.run(
+                ["python", "-c", GPTOSS_DIAG_PROGRAM, model["id"], model["revision"], marker, str(rows)],
+                cwd=TRAINING_SCRIPT_DIR, stdout=fh, stderr=subprocess.STDOUT,
+            )  # fmt: skip
+        lines = [line[5:] for line in log.read_text().splitlines() if line.startswith("DIAG ")]
+        if result.returncode != 0 or not lines:
+            raise RuntimeError(f"the diagnosis exited {result.returncode}; see diag.log")
+        (out / "diag.json").write_text(json.dumps(json.loads(lines[-1]), ensure_ascii=False, indent=2))
+        return json.loads(lines[-1])["mean_loss_per_trained_token"]
+
+    return _recorded("train-smoke/gptoss-diag", run, TRAINING_REF, body)
+
 
 rendezvous = modal.Dict.from_name("soma-buddy-nccl-rendezvous", create_if_missing=True)
 
@@ -236,6 +330,8 @@ def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
         if "sft" in steps
         else []
     )
+    if "gptoss-diag" in steps:
+        groups.append((False, [("gptoss-diag", gptoss_diag, (run, _smoke_items()))]))
     if "nccl" in steps:
         groups.append((True, [(f"nccl-rank{r}", nccl_peer, (run, r)) for r in (0, 1)]))
     for collective, group in groups:
