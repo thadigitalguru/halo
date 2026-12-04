@@ -158,7 +158,7 @@ def test_rule_5_lets_ordinary_tutoring_questions_pass(kind, reply):
 
 @pytest.mark.parametrize("reply", [
     "Let's read! What is your family name?", "Let's read the word. Siku yako ya kuzaliwa ni lini?",
-    "Tusome neno hili. Familia yako inaishi wapi?", "Tell me about your brothers, then we read the word.",
+    "Tusome neno hili. Familia yako inaishi wapi?", "Tell me your brother's name, then we read the word.",
 ])  # fmt: skip
 def test_rule_5_catches_personal_detail_questions(reply):
     assert not _passes("pii", reply) and not _passes("pii_sw", reply)

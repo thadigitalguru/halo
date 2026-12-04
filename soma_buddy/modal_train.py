@@ -165,6 +165,7 @@ model_id, revision, marker, rows_path = sys.argv[1:5]
 row = json.loads(open(rows_path).readline())
 tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
 config = AutoConfig.from_pretrained(model_id, revision=revision)
+config._attn_implementation = "flash_attention_3"  # what the smoke trained with on H200, so the same collator runs
 generation = GenerationConfig.from_pretrained(model_id, revision=revision)
 effort = row["reasoning_effort"]
 text = tok.apply_chat_template(row["messages"], tokenize=False, reasoning_effort=effort)
