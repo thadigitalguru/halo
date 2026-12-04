@@ -292,9 +292,9 @@ dist.destroy_process_group()
 
 
 # i6pn links containers within one region of one cloud: pinned to "us-east", one rank landed on AWS and its peer on
-# OCI and no TCP connection got through (train-smoke nccl, 2026-12-04T14:35Z). Modal refuses a cloud pin on this
-# account, so the region named is one cloud's own.
-NCCL_REGION = "us-east-1"
+# OCI and no TCP connection got through. Modal refuses a cloud pin and the region us-east-1 on this account, so the
+# placement probe below records whether both ranks share a cloud.
+NCCL_REGION = "us-east"
 PROBE_PORT = NCCL_PORT + 1
 PROBE_SECONDS = 120
 

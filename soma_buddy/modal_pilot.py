@@ -61,6 +61,8 @@ def _image(reference: str) -> modal.Image:
             ['RUN command -v python >/dev/null || ln -s "$(command -v python3)" /usr/local/bin/python']
         )
         .entrypoint([])
+        # The scorer's language check, which neither the vLLM nor the training image ships.
+        .pip_install("lingua-language-detector==2.2.0")
         .env({"HF_HOME": f"{VOLUME_ROOT}/hf", "HF_HUB_DISABLE_TELEMETRY": "1", "PYTHONPATH": "/root"})
         .add_local_python_source("soma_buddy", ignore=is_not_shipped)
     )
@@ -70,7 +72,7 @@ serving_image = _image(SERVING_REF)
 training_image = _image(TRAINING_REF)
 control_image = (
     modal.Image.debian_slim(python_version="3.12")
-    .pip_install("huggingface_hub", "pyyaml")
+    .pip_install("huggingface_hub", "pyyaml", "lingua-language-detector==2.2.0")
     .add_local_python_source("soma_buddy", ignore=is_not_shipped)
 )
 
