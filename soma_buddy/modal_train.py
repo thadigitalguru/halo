@@ -291,10 +291,10 @@ dist.destroy_process_group()
 """
 
 
-# i6pn links containers within one region of one cloud: unpinned, one rank landed on AWS and its peer on OCI, both
-# in us-east, and no TCP connection got through (train-smoke nccl, 2026-12-04T14:35Z).
-NCCL_REGION = "us-east"
-NCCL_CLOUD = "aws"
+# i6pn links containers within one region of one cloud: pinned to "us-east", one rank landed on AWS and its peer on
+# OCI and no TCP connection got through (train-smoke nccl, 2026-12-04T14:35Z). Modal refuses a cloud pin on this
+# account, so the region named is one cloud's own.
+NCCL_REGION = "us-east-1"
 PROBE_PORT = NCCL_PORT + 1
 PROBE_SECONDS = 120
 
@@ -343,7 +343,6 @@ def _probe(address: str) -> float:
     timeout=15 * 60,
     i6pn=True,
     region=NCCL_REGION,
-    cloud=NCCL_CLOUD,
 )
 def nccl_peer(run: dict, rank: int) -> dict:
     """COLLECTIVE across two containers: rank 0 publishes its i6pn address and placement, rank 1 waits for them,
