@@ -12,6 +12,7 @@ import os
 import re
 import socket
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -288,20 +289,71 @@ dist.destroy_process_group()
 """
 
 
-@app.function(image=trainer_image, gpu="H200", secrets=[hf_secret], timeout=15 * 60, i6pn=True)
+# i6pn links containers within one region, so both ranks are pinned to the same one.
+NCCL_REGION = "us-east"
+PROBE_PORT = NCCL_PORT + 1
+PROBE_SECONDS = 120
+
+
+def _placement() -> dict:
+    return {key: os.environ.get(f"MODAL_{key.upper()}") for key in ("cloud_provider", "region", "task_id")}
+
+
+def _serve_probe() -> None:
+    """Rank 0's plain TCP listener: accepts one connection and echoes one byte, in a background thread."""
+    server = socket.create_server(("::", PROBE_PORT), family=socket.AF_INET6)
+    server.settimeout(PROBE_SECONDS + 60)
+
+    def accept() -> None:
+        try:
+            connection, _ = server.accept()
+            with connection:
+                connection.sendall(connection.recv(1))
+        except OSError:
+            pass
+        finally:
+            server.close()
+
+    threading.Thread(target=accept, daemon=True).start()
+
+
+def _probe(address: str) -> float:
+    """Seconds rank 1 took to reach rank 0 over plain TCP; raises when it cannot within PROBE_SECONDS."""
+    start = deadline = time.monotonic()
+    deadline += PROBE_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((address, PROBE_PORT), timeout=10) as connection:
+                connection.sendall(b"x")
+                if connection.recv(1) == b"x":
+                    return round(time.monotonic() - start, 2)
+        except OSError:
+            time.sleep(2)
+    raise TimeoutError(f"no TCP connection to [{address}]:{PROBE_PORT} over i6pn within {PROBE_SECONDS}s")
+
+
+@app.function(image=trainer_image, gpu="H200", secrets=[hf_secret], timeout=15 * 60, i6pn=True, region=NCCL_REGION)
 def nccl_peer(run: dict, rank: int) -> dict:
-    """COLLECTIVE across two containers: rank 0 publishes its i6pn address, rank 1 waits for it; both all-reduce."""
+    """COLLECTIVE across two containers: rank 0 publishes its i6pn address and placement, rank 1 waits for them,
+    checks a plain TCP connection, then both all-reduce."""
 
     def body(out: Path) -> dict:
-        key, own = run["run_name"], _i6pn_address()
+        key, own, placement = run["run_name"], _i6pn_address(), _placement()
+        report = {"placement": placement}
         if rank == 0:
-            address = rendezvous[key] = own
+            _serve_probe()
+            rendezvous[key] = {"address": own, "placement": placement}
+            address = own
         else:
             deadline = time.monotonic() + 600
-            while (address := rendezvous.get(key)) is None:
+            while (peer := rendezvous.get(key)) is None:
                 if time.monotonic() > deadline:
                     raise TimeoutError("rank 0 never published its address")
                 time.sleep(2)
+            address, report["peer_placement"] = peer["address"], peer["placement"]
+            (out / "placement.json").write_text(json.dumps(report, indent=2))
+            report["tcp_seconds"] = _probe(address)
+        (out / "placement.json").write_text(json.dumps(report, indent=2))
         # Two containers on one worker share hostname and boot id, NCCL's default host id, so it is made unique.
         env = {
             "NCCL_SOCKET_FAMILY": "AF_INET6",
@@ -313,12 +365,12 @@ def nccl_peer(run: dict, rank: int) -> dict:
         with log.open("w") as fh:
             result = subprocess.run(
                 ["python", "-c", NCCL_PROGRAM, str(rank), address, str(NCCL_PORT), str(NCCL_BYTES)],
-                stdout=fh, stderr=subprocess.STDOUT, env={**os.environ, **env}, timeout=600,
+                stdout=fh, stderr=subprocess.STDOUT, env={**os.environ, **env}, timeout=300,
             )  # fmt: skip
         lines = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('{"rank"')]
         if result.returncode != 0 or not lines or not lines[0]["correct"]:
             raise RuntimeError(f"NCCL all-reduce failed (exit {result.returncode}); see nccl.log")
-        return {"address_family": "ipv6", **lines[0]}
+        return {"address_family": "ipv6", **report, **lines[0]}
 
     return _recorded(f"train-smoke/nccl-rank{rank}", {**run, "rank": rank}, TRAINING_REF, body)
 
