@@ -75,6 +75,8 @@ def smoke_config(track: str, data_path: Path, output_dir: Path) -> dict:
         "learning_rate": 2.0e-4, "warmup_steps": 0, "lr_scheduler_type": "constant", "eval_strategy": "no",
         "save_strategy": "no", "output_dir": str(output_dir), "enable_efficiency_metrics": True,
     })  # fmt: skip
+    if not config.get("packing"):  # every step sees the whole tiny batch, as one packed row does
+        config["per_device_train_batch_size"] = SMOKE_ROWS
     if track != "ft-gpt-oss":
         config.pop("reasoning_effort_field", None)
     return config
