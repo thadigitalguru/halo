@@ -7,6 +7,7 @@ import pytest
 pytest.importorskip("modal")
 
 from soma_buddy.modal_pilot import estimated_spend, is_not_shipped, pilot_parts  # noqa: E402
+from soma_buddy.modal_preflight import verify_shipped_imports  # noqa: E402
 
 
 def test_spec_and_data_ship_and_tests_and_sheets_do_not():
@@ -31,3 +32,13 @@ def test_estimated_spend_counts_each_part_from_spawn_to_end_or_now():
 
     parts = [{"spawned": 0, "ended": 1800}, {"spawned": 600, "ended": None}]
     assert estimated_spend(parts, now=4200, usd_per_hour=10) == 5 + 10
+
+
+def test_preflight_imports_the_entry_modules_from_the_shipped_files():
+    verify_shipped_imports()
+
+
+def test_preflight_fails_when_the_images_ship_only_python_files():
+    # An image that ships .py files only leaves out eval_spec.yaml, which modal_pilot reads at import.
+    with pytest.raises(RuntimeError, match="eval_spec.yaml"):
+        verify_shipped_imports(ignore=lambda path: path.suffix != ".py")

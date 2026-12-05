@@ -428,7 +428,8 @@ def _smoke_items() -> list[dict]:
     return json.loads((CONFIGS / "smoke_items.json").read_text())
 
 
-@app.function(image=control_image, secrets=[hf_secret], timeout=4 * 60 * 60)
+# No retries: a rerun of the orchestrator relaunches and re-bills every part.
+@app.function(image=control_image, secrets=[hf_secret], timeout=4 * 60 * 60, retries=0)
 def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
     """Run the smoke steps in order under one spend cap, stopping at the first failure; writes budget.json."""
     budget = SPEC["plan"]["budget"]

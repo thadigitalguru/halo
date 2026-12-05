@@ -269,7 +269,8 @@ def pilot_parts(tracks: list[str], seeds: list[int], parity: bool) -> list[tuple
     return parts
 
 
-@app.function(image=control_image, secrets=[hf_secret], timeout=8 * 60 * 60)
+# No retries: a rerun of the orchestrator relaunches and re-bills every part.
+@app.function(image=control_image, secrets=[hf_secret], timeout=8 * 60 * 60, retries=0)
 def orchestrate(kind: str, run: dict, params: dict) -> list[dict]:
     """Run one launch on Modal: the smoke parts in order, the pilot parts all at once under the spec's spend cap,
     which cancels every unfinished part once reached; raises once every part has ended if any failed."""
