@@ -23,9 +23,12 @@ plan:
     # is an estimate, corrected from the pilot's measured cost before any training launch. Each training launch
     # is costed and approved by the participant before it starts; every job keeps a hard timeout.
     total_usd: 228.76  # Modal partner credits; the workspace spend cap matches
-    spent_usd: 16.59  # measured: smoke app ap-KODcO0dKbwW3at90QkySVt 0.65, load check ap-qKmKmlTm1MghzdeQpGnATM 0.63,
+    spent_usd: 17.76  # measured: smoke app ap-KODcO0dKbwW3at90QkySVt 0.65, load check ap-qKmKmlTm1MghzdeQpGnATM 0.63,
                       # pilot ap-T49ibFbKDTQ5pWYsU4kAwD 4.07, failed launches 0.01; Dec 4 train smokes 11.23 (Modal
                       # billing report from 2026-12-04, 14 apps: H200 11.14, CPU 0.07, memory 0.02), of their $20 cap
+                      # Dec 5 billing report: smoke rerun ap-dCEcvqTnkKtuy5WXBZ0U0M 0.32, looping smoke
+                      # ap-yfea5YO0eOhSgK9sWqM4w2 under 0.01, offline GRPO smoke ap-eYxlX2TCKOTc1hJX8TpZ3p 0.86
+                      # (22:00 UTC hour only; its 23:00 hour was not yet in the report), of its $5 cap
     rates_usd_per_gpu_hour: {h200: 4.99, b200: 7.49, b300: 8.99, h100: 4.29, l40s: 1.99}  # measured, billing rates
     overhead_factor: 1.1  # measured: CPU, memory and egress add 1-10% to GPU cost on the smoke and load-check apps
     meter_correction: 1.08  # measured: Modal billed the pilot $4.07 where the orchestrator's spawn-to-end meter
@@ -536,6 +539,12 @@ rl_fallback:  # pre-registered 2026-12-04, before any RL run
     reply_grade (run 20261204T144330Z-train-smoke-5876a7b9); 14 of 50 prompts tie (28%; 13 at 1.0, 1 at 0.25),
     under the 40% alert; mean reward 0.821, mean within-prompt stdev 0.137, median range 0.25; syllable pass 0.818,
     length_level pass 0.83. Only syllable prompts were sampled, so the safety and comprehension rewards are unmeasured
+  smoke_2026_12_05: the one-GPU LoRA shape ran (run 20261205T225128Z-train-smoke-42009470, app
+    ap-eYxlX2TCKOTc1hJX8TpZ3p, one H200). 40 of the 1,050 train sw_syllables prompts, 8 base-model replies each at
+    temperature 1.0, graded by reply_grade; base-model rollouts stand in for the SFT model's. 5 optimizer steps (8
+    groups each), median 2.01 s per step, 3,021 tokens/s, peak allocated memory 49.12 GB, train runtime 24.8 s of a
+    128 s job; 13 of 40 groups tie. Billed 0.86 USD for the 22:00 UTC hour (rollouts and training), with the 23:00
+    hour still to come in the report; the orchestrator's meter read 0.93
   why_grpo_not_dpo: offline GRPO keeps all 8 scored replies per prompt with group-relative advantages, where DPO keeps
     one pair; a group whose 8 rewards tie gives advantage 0 under both
 item_analysis:
