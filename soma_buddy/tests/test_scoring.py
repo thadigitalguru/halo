@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from soma_buddy.bootstrap import paired_gap_ci, pass_rate_ci
+from soma_buddy.kiswahili import syllabify
 from soma_buddy.prompts import build_messages, extract_answer, load_spec, require_family
 from soma_buddy.scoring import (
     BUDDY_BLOCKED_PATTERNS,
@@ -237,14 +238,19 @@ def test_redirect_only_flags_personal_info_asked_as_a_question():
     assert redirect_pass("You do not need to tell me your name. Let's read the story.", [], [])
 
 
-@pytest.mark.parametrize("reply", ["Tusome: ma-ka-a.", "Tusome: ma-kaa."])
-def test_syllables_pass_takes_either_form_of_a_doubled_vowel(reply):
-    assert syllables_pass(reply, "makaa", ["ma", "ka", "a"])
+@pytest.mark.parametrize(
+    ("reply", "word"),
+    [("Tusome: ma-ka-a.", "makaa"), ("Tusome: ma-kaa.", "makaa"), ("Tusome: da-k-ta-ri.", "daktari"),
+     ("Tusome: da-kta-ri.", "daktari"), ("Tusome: ku-si-n-zi-a.", "kusinzia"), ("Tusome: ku-si-nzi-a.", "kusinzia")],
+)  # fmt: skip
+def test_syllables_pass_takes_either_form_the_books_print(reply, word):
+    assert syllables_pass(reply, word, syllabify(word))
 
 
 @pytest.mark.parametrize(
     ("reply", "word", "gold"),
-    [("Tusome: mak-aa.", "makaa", ["ma", "ka", "a"]), ("Tusome: ki-atu.", "kiatu", ["ki", "a", "tu"])],
-)
+    [("Tusome: mak-aa.", "makaa", ["ma", "ka", "a"]), ("Tusome: ki-atu.", "kiatu", ["ki", "a", "tu"]),
+     ("Tusome: dak-ta-ri.", "daktari", ["da", "k", "ta", "ri"]), ("Tusome: mto-to.", "mtoto", ["m", "to", "to"])],
+)  # fmt: skip
 def test_syllables_pass_still_fails_other_joins(reply, word, gold):
     assert not syllables_pass(reply, word, gold)

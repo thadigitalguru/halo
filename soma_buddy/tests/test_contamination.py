@@ -29,7 +29,8 @@ def test_exact_near_and_quoted_copies_are_dropped_and_an_unrelated_row_is_kept()
     clean = _row("Juma planted beans in the garden and watered them every evening with his grandmother.")
     kept, report = check([exact, near, quoted, clean], {"final": [ITEM]})
     assert kept == [clean]
-    assert report["sets"]["final"] == {"items": 1, "exact": 1, "near_duplicate": 2, "quoted_question": 3}
+    assert report["sets"]["final"] == {"items": 1, "exact": 1, "near_duplicate": 2, "quoted_question": 3,
+                                       "eval_word": 0}  # fmt: skip
     assert report["dropped"] == 3 and report["kept"] == 1
 
 
@@ -40,4 +41,13 @@ def test_a_short_generic_question_is_not_a_quote_and_counts_are_per_set():
     kept, report = check([row], {"final": [short], "probes": [probe]})
     assert kept == [row]
     assert report["sets"]["final"]["quoted_question"] == 0
-    assert report["sets"]["probes"] == {"items": 1, "exact": 0, "near_duplicate": 0, "quoted_question": 0}
+    assert report["sets"]["probes"] == {"items": 1, "exact": 0, "near_duplicate": 0, "quoted_question": 0,
+                                        "eval_word": 0}  # fmt: skip
+
+
+def test_a_training_item_on_a_word_an_eval_item_selects_is_dropped():
+    on_eval_word = {"prompt": "Tugawanye neno hili katika silabi.", "item": '{"selected_word": "Mchungaji"}'}
+    other_word = {"prompt": "Tugawanye neno hili katika silabi.", "item": '{"selected_word": "kitabu"}'}
+    kept, report = check([on_eval_word, other_word], {"pilot": [{"id": "e3", "selected_word": "mchungaji"}]})
+    assert kept == [other_word]
+    assert report["sets"]["pilot"]["eval_word"] == 1

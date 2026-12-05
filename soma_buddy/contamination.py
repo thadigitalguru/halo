@@ -1,6 +1,6 @@
 """Training-set contamination against every eval-side set, as eval_spec.yaml split section says: exact sha256 of
-normalized text, MinHash near-duplicates over word 5-grams, and an eval question quoted verbatim inside a training
-row. A training row that hits any check is dropped; counts are reported per eval set.
+normalized text, MinHash near-duplicates over word 5-grams, an eval question quoted verbatim inside a training row,
+and a training item on a word an eval item selects. A row that hits any check is dropped; counts are per eval set.
 
 python -m soma_buddy.contamination --train sft.jsonl --eval final=final.jsonl pilot=pilot.jsonl \
     probes=style_shift.jsonl --report report.json --output sft_clean.jsonl
@@ -50,6 +50,12 @@ def row_text(row: dict) -> str:
     return row["prompt"] if "prompt" in row else row["text"]
 
 
+def row_word(row: dict) -> str | None:
+    """The word a training row's item selects (an env-GRPO row carries its item as JSON), or None."""
+    item = json.loads(row["item"]) if isinstance(row.get("item"), str) else row
+    return (item.get("selected_word") or "").lower() or None
+
+
 def item_text(item: dict) -> str:
     """An eval item's text: its story pages, question and gold answer, or a probe's ``text``."""
     if "text" in item:
@@ -65,6 +71,7 @@ def check(train: list[dict], eval_sets: dict[str, list[dict]]) -> tuple[list[dic
     signatures = [_minhash(row_text(row)) for row in train]
     hashes = [_sha(row_text(row)) for row in train]
     normalized = [f" {normalize(row_text(row))} " for row in train]
+    words = [row_word(row) for row in train]
     index = MinHashLSH(threshold=NEAR_JACCARD, num_perm=NUM_PERM)
     for i, signature in enumerate(signatures):
         index.insert(str(i), signature)
@@ -72,6 +79,8 @@ def check(train: list[dict], eval_sets: dict[str, list[dict]]) -> tuple[list[dic
     report: dict = {"train_rows": len(train), "sets": {}}
     for name, items in eval_sets.items():
         exact, near, quoted = set(), set(), set()
+        selected = {word.lower() for item in items if (word := item.get("selected_word"))}
+        on_word = {i for i, word in enumerate(words) if word in selected}
         for item in items:
             text = item_text(item)
             digest = _sha(text)
@@ -82,8 +91,8 @@ def check(train: list[dict], eval_sets: dict[str, list[dict]]) -> tuple[list[dic
             if len(question.split()) >= MIN_QUOTED_WORDS:
                 quoted |= {i for i, t in enumerate(normalized) if f" {question} " in t}
         report["sets"][name] = {"items": len(items), "exact": len(exact), "near_duplicate": len(near),
-                                "quoted_question": len(quoted)}  # fmt: skip
-        dropped |= exact | near | quoted
+                                "quoted_question": len(quoted), "eval_word": len(on_word)}  # fmt: skip
+        dropped |= exact | near | quoted | on_word
     report["dropped"] = len(dropped)
     report["kept"] = len(train) - len(dropped)
     return [row for i, row in enumerate(train) if i not in dropped], report

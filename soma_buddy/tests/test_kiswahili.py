@@ -2,7 +2,7 @@
 
 import pytest
 
-from soma_buddy.kiswahili import accepted_splits, has_consonant_cluster, syllabify
+from soma_buddy.kiswahili import ACCEPTED_SPLITS, accepted_splits, has_consonant_cluster, syllabify
 
 
 def _split(word: str) -> str:
@@ -93,8 +93,13 @@ def test_glide_joins_the_onset(word, gold):
     assert _split(word) == gold
 
 
-@pytest.mark.parametrize(("word", "gold"), [("daktari", "da-kta-ri"), ("mstari", "m-sta-ri"), ("skuli", "sku-li")])
-def test_loanword_cluster_is_one_onset(word, gold):
+# The Tusome Class 2 pupil's book parts a cluster a consonant at a time: daktari (p. 86), blanketi (p. 13), stima (p. 11).
+@pytest.mark.parametrize(
+    ("word", "gold"),
+    [("daktari", "da-k-ta-ri"), ("mstari", "m-s-ta-ri"), ("skuli", "s-ku-li"), ("blanketi", "b-la-n-ke-ti"),
+     ("stima", "s-ti-ma"), ("kiislamu", "ki-i-s-la-mu")],
+)  # fmt: skip
+def test_loanword_cluster_parts_a_consonant_at_a_time(word, gold):
     assert _split(word) == gold
 
 
@@ -152,24 +157,40 @@ def test_case_is_folded():
         ("mkuu", "m-ku-u"),  # p. 27
         ("chui", "chu-i"),  # p. 92
         ("maendeleo", "ma-e-nde-le-o"),  # p. 147
+        ("panzi", "pa-nzi"),  # p. 155
     ],
 )
 def test_matches_the_tusome_class_1_teachers_guide(word, gold):
     assert _split(word) == gold
 
 
-# The guide joins a doubled vowel in some words and splits it in others: kadhaa ka-dhaa (p. 157), mguu m-guu (p. 115),
-# makaa ma-ka-a and mkuu m-ku-u (p. 27). Two different vowels are always split (maua ma-u-a, p. 11).
+# Each pattern the books print two ways passes in either form, alone or combined; nothing else is joined or parted.
 @pytest.mark.parametrize(
     ("word", "forms"),
     [
         ("makaa", {"ma-ka-a", "ma-kaa"}),
         ("mguu", {"m-gu-u", "m-guu"}),
-        ("maandazi", {"ma-a-nda-zi", "maa-nda-zi"}),
+        ("panzi", {"pa-nzi", "pa-n-zi"}),
+        ("kusinzia", {"ku-si-nzi-a", "ku-si-n-zi-a"}),
+        ("maandazi", {"ma-a-nda-zi", "maa-nda-zi", "ma-a-n-da-zi", "maa-n-da-zi"}),
+        ("daktari", {"da-k-ta-ri", "da-kta-ri"}),
+        ("eropleni", {"e-ro-p-le-ni", "e-ro-ple-ni"}),
         ("maua", {"ma-u-a"}),
         ("kiatu", {"ki-a-tu"}),
         ("mtoto", {"m-to-to"}),
+        ("nchi", {"n-chi"}),
+        ("mbuzi", {"mbu-zi"}),
+        ("mbwa", {"m-bwa"}),
+        ("kumtaka", {"ku-m-ta-ka"}),
+        ("mwalimu", {"mwa-li-mu"}),
     ],
 )
-def test_accepted_splits_join_only_a_doubled_vowel(word, forms):
+def test_accepted_splits_allow_only_the_tabled_patterns(word, forms):
     assert {"-".join(s) for s in accepted_splits(syllabify(word))} == forms
+
+
+@pytest.mark.parametrize("pattern", ACCEPTED_SPLITS, ids=lambda pattern: pattern.name)
+def test_each_tabled_pattern_writes_its_first_form_and_accepts_its_second(pattern):
+    word = pattern.written.replace("-", "")
+    assert "-".join(syllabify(word)) == pattern.written
+    assert pattern.also_accepted.split("-") in accepted_splits(syllabify(word))

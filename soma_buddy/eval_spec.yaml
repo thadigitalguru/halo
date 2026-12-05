@@ -61,6 +61,11 @@ plan:
     cuts_in_order: smaller env-GRPO (fewer steps or rollouts); ft-hf SFT only; drop ft-hf
 
 changes:
+  - {date: 2026-12-06, what: "sw_syllables follows the Tusome books: loanword clusters part a consonant at a time
+       (da-k-ta-ri), and one table, ACCEPTED_SPLITS, holds every pattern the books print two ways",
+     why: "the participant made the Tusome Class 1 and 2 books the standard; the rule and the table come from the
+       books' printed splits alone, written before any pilot verdict was read, and no pilot output informed them;
+       the pilot is rescored under them before any of its verdicts is used", code: soma_buddy.kiswahili}
   - {date: 2026-12-05, what: "sw_syllables accepts a doubled vowel split or joined (ma-ka-a or ma-kaa)",
      why: "the Tusome Class 1 teacher's guide prints both forms (pp. 27, 115, 157); any pilot verdict on such a word is
        rescored under this rule before it is used", code: soma_buddy.kiswahili.accepted_splits}
@@ -209,17 +214,18 @@ skills:
   sw_syllables:
     item: mode=sound; a Kiswahili story word; the child asks how to split it into syllables
     gold: soma_buddy/kiswahili.py syllabify(word), rule-based, with unit tests
-    source: Tusome Kiswahili Class 1 teacher's guide (Ministry of Education, Kenya; Tusome programme funded by USAID
-      and DFID), the whole-word splits under "Soma silabi na maneno.", cited by printed page; the file stays in the
-      participant's private ntimama2/soma-buddy-sources and is never copied. Syllabic m or n before a consonant stands
-      alone (mtoto m-to-to, p. 37; mbwa m-bwa, p. 117; nchi n-chi, p. 147). Each of two different vowels is its own
-      syllable (anaona a-na-o-na, p. 35; maua ma-u-a, p. 11). A doubled vowel appears both split (makaa ma-ka-a,
-      mkuu m-ku-u, p. 27) and joined (kadhaa ka-dhaa, p. 157; mguu m-guu, p. 115), so both forms pass. Of 498
-      split words under that heading in the guide and the Class 2 pupil's book, 453 are accepted splits of syllabify;
-      24 are loanword clusters, which the books split a consonant at a time (daktari da-k-ta-ri, pupil's book p. 86)
-      and items exclude; the rest are sound blending (sh-i), word parts and one prenasal, kusinzia ku-si-n-zi-a
-      (pupil's book p. 13), where syllabify gives ku-si-nzi-a
-    words: words that has_consonant_cluster flags (loanword clusters such as daktari) are never items
+    source: Tusome Kiswahili Class 1 teacher's guide and Class 2 pupil's book (Ministry of Education, Kenya; Tusome
+      programme funded by USAID and DFID), the whole-word splits under "Soma silabi na maneno.", cited by printed
+      page; the files stay in the participant's private ntimama2/soma-buddy-sources and are never copied, and the list
+      of book words drawn from them stays there too. syllabify writes the books' convention, where syllabic m or n before a
+      consonant stands alone (mtoto m-to-to, guide p. 37; nchi n-chi, p. 147), each of two different vowels is its own
+      syllable (maua ma-u-a, p. 11), and a loanword cluster parts a consonant at a time (daktari da-k-ta-ri, pupil's
+      book p. 86). Where the books print a pattern two ways, soma_buddy.kiswahili.ACCEPTED_SPLITS accepts both, with
+      both pages, namely a doubled vowel (ma-ka-a or ma-kaa), a prenasal pair after a vowel (pa-nzi or ku-si-n-zi-a) and a
+      consonant cluster (da-k-ta-ri or e-ro-ple-ni). Of the 498 words, 478 are accepted splits; the other 20 are
+      sound blending (sh-i), word parts and rais, listed for the participant's judgement
+    words: words that has_consonant_cluster flags (loanwords, and typos such as wnagu) are never items; items keep
+      the words that need no cluster split
     pass: (a doubled vowel may be split or joined, per source) the first run of two or more parts (one for a one-syllable word) in the reply, separated by "-", ".", "·"
       or spaces, whose concatenation equals
       the word, case-folded, equals gold exactly
@@ -388,7 +394,8 @@ split:
   quoted_question: any training row that contains an eval question of 6 or more words verbatim (normalized) is
     dropped; whole-row MinHash misses a short question inside a long row; counts reported
   checker: soma_buddy/contamination.py, run on the whole training set before any training step
-  syllable_words: no eval word appears in training; shared 4-letter prefixes counted and reported
+  syllable_words: no eval word appears in training (the checker drops a training item on a word an eval item
+    selects, any skill); shared 4-letter prefixes counted and reported
   public_sources: eval texts checked against the public source each came from and against the regression set;
     counts reported
 
