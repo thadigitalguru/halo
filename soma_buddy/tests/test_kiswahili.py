@@ -2,7 +2,13 @@
 
 import pytest
 
-from soma_buddy.kiswahili import ACCEPTED_SPLITS, accepted_splits, has_consonant_cluster, syllabify
+from soma_buddy.kiswahili import (
+    ACCEPTED_SPLITS,
+    ACCEPTED_WORD_SPLITS,
+    accepted_splits,
+    has_consonant_cluster,
+    syllabify,
+)
 
 
 def _split(word: str) -> str:
@@ -129,10 +135,17 @@ def test_native_onsets_are_not_flagged(word):
     assert not has_consonant_cluster(word)
 
 
-@pytest.mark.parametrize("word", ["", "123", "kitab", "hello!", "brr"])
+@pytest.mark.parametrize("word", ["", "123", "hello!", "brr"])
 def test_rejects_non_words(word):
     with pytest.raises(ValueError):
         syllabify(word)
+
+
+@pytest.mark.parametrize(("word", "gold"), [("rais", "ra-i-s"), ("kitab", "ki-ta-b")])
+def test_a_final_consonant_stands_alone_as_the_books_print_rais(word, gold):
+    # rais ra-i-s, Class 1 guide pp. 67-68; such a word is a loanword or a typo, so no syllable item uses it
+    assert _split(word) == gold
+    assert has_consonant_cluster(word)
 
 
 def test_case_is_folded():
@@ -170,11 +183,12 @@ def test_matches_the_tusome_class_1_teachers_guide(word, gold):
     [
         ("makaa", {"ma-ka-a", "ma-kaa"}),
         ("mguu", {"m-gu-u", "m-guu"}),
-        ("panzi", {"pa-nzi", "pa-n-zi"}),
+        ("panzi", {"pa-nzi"}),
         ("kusinzia", {"ku-si-nzi-a", "ku-si-n-zi-a"}),
-        ("maandazi", {"ma-a-nda-zi", "maa-nda-zi", "ma-a-n-da-zi", "maa-n-da-zi"}),
-        ("daktari", {"da-k-ta-ri", "da-kta-ri"}),
+        ("maandazi", {"ma-a-nda-zi", "maa-nda-zi"}),
+        ("daktari", {"da-k-ta-ri"}),
         ("eropleni", {"e-ro-p-le-ni", "e-ro-ple-ni"}),
+        ("kiislamu", {"ki-i-s-la-mu", "ki-i-sla-mu", "kii-s-la-mu"}),
         ("maua", {"ma-u-a"}),
         ("kiatu", {"ki-a-tu"}),
         ("mtoto", {"m-to-to"}),
@@ -187,6 +201,13 @@ def test_matches_the_tusome_class_1_teachers_guide(word, gold):
 )
 def test_accepted_splits_allow_only_the_tabled_patterns(word, forms):
     assert {"-".join(s) for s in accepted_splits(syllabify(word))} == forms
+
+
+@pytest.mark.parametrize("word", ACCEPTED_WORD_SPLITS)
+def test_a_listed_word_accepts_its_printed_split_and_no_other_word_borrows_it(word):
+    printed = list(ACCEPTED_WORD_SPLITS[word][0])
+    assert printed != syllabify(word) and printed in accepted_splits(syllabify(word))
+    assert "".join(printed) == word
 
 
 @pytest.mark.parametrize("pattern", ACCEPTED_SPLITS, ids=lambda pattern: pattern.name)

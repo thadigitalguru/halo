@@ -1,8 +1,8 @@
 """Kiswahili syllables as the Tusome Class 1 and 2 books split them: syllabify writes the gold split, and
-ACCEPTED_SPLITS is the one table of other splits those books print, read by the eval checker, the RL reward and
-training keys. A syllable is one onset (a consonant, digraph or prenasal pair, an optional glide) and one vowel; m/n
-before a consonant stands alone unless it is the prenasal onset of a word with two or more vowels after it, and any
-other consonant before a consonant stands alone too (da-k-ta-ri)."""
+accepted_splits adds the other splits those books print (ACCEPTED_SPLITS per pattern, ACCEPTED_WORD_SPLITS per word),
+read by the eval checker, the RL reward and training keys. A syllable is one onset (a consonant, digraph or prenasal
+pair, an optional glide) and one vowel; m/n before a consonant stands alone unless it is the prenasal onset of a word
+with two or more vowels after it, and any other consonant with no vowel of its own stands alone too (da-k-ta-ri, ra-i-s)."""
 
 import re
 from collections.abc import Callable
@@ -81,11 +81,9 @@ def _syllables(units: list[str]) -> tuple[list[str], list[str]]:
 
 
 def syllabify(word: str) -> list[str]:
-    """Split a Kiswahili word into syllables; raises ValueError on a non-word or a dangling final consonant."""
+    """Split a Kiswahili word into syllables; raises ValueError on a non-word."""
     syllables, dangling = _syllables(_units(normalize(word)))
-    if dangling:
-        raise ValueError(f"{word!r} ends in a consonant, which Kiswahili syllables do not allow")
-    return syllables
+    return syllables + dangling
 
 
 def _joined_doubled_vowel(split: list[str], syllable: str) -> list[str] | None:
@@ -94,21 +92,13 @@ def _joined_doubled_vowel(split: list[str], syllable: str) -> list[str] | None:
     return None
 
 
-def _parted_inner_prenasal(split: list[str], syllable: str) -> list[str] | None:
-    if split and split[-1][-1] in VOWELS and syllable[1:2] in PRENASAL_PARTNERS.get(syllable[0], ()):
-        return [*split, syllable[0], syllable[1:]]
-    return None
-
-
-def _joined_cluster(split: list[str], syllable: str) -> list[str] | None:
-    lone = split[-1] if split else ""
-    if lone not in PRENASAL_PARTNERS and _units(lone) == [lone] and lone not in VOWELS and syllable[0] not in VOWELS:
-        return [*split[:-1], lone + syllable]
-    return None
+BOOK_FORM_MIN = 3
 
 
 class SplitPattern(NamedTuple):
-    """A pattern the books print two ways: syllabify writes the first form, and the second also passes."""
+    """A pattern the books print two ways: syllabify writes the first form, and the second also passes. A pattern is
+    tabled only where the books print at least BOOK_FORM_MIN words in each form; a form printed for fewer words is
+    accepted for those words alone, in ACCEPTED_WORD_SPLITS."""
 
     name: str
     written: str
@@ -120,38 +110,39 @@ class SplitPattern(NamedTuple):
 ACCEPTED_SPLITS = (
     SplitPattern(
         "doubled vowel", "ma-ka-a", "ma-kaa",
-        "split: makaa ma-ka-a and mkuu m-ku-u, Class 1 guide p. 27; joined: kadhaa ka-dhaa, Class 1 guide p. 157, "
-        "mguu m-guu, Class 1 guide p. 115, makaa ma-kaa, pupil's book p. 88",
+        "split, 27 words: makaa ma-ka-a and mkuu m-ku-u, Class 1 guide p. 27, bidhaa bi-dha-a, Class 1 guide p. 87, "
+        "maandazi ma-a-nda-zi, Class 1 guide p. 112; joined, 10 words: kadhaa ka-dhaa, Class 1 guide p. 157, "
+        "mguu m-guu, Class 1 guide p. 115, makaa ma-kaa, pupil's book p. 88, ukoo u-koo, pupil's book p. 26",
         _joined_doubled_vowel,
-    ),
-    SplitPattern(
-        "prenasal pair after a vowel", "pa-nzi", "pa-n-zi",
-        "one onset: panzi pa-nzi, Class 1 guide p. 155, and every other such word; parted: kusinzia ku-si-n-zi-a, "
-        "pupil's book p. 13",
-        _parted_inner_prenasal,
-    ),
-    SplitPattern(
-        "consonant cluster", "da-k-ta-ri", "da-kta-ri",
-        "parted: daktari da-k-ta-ri, pupil's book p. 86, and 23 other loanwords; joined: eropleni e-ro-ple-ni, "
-        "pupil's book p. 101, kiislamu ki-i-sla-mu, pupil's book p. 126",
-        _joined_cluster,
     ),
 )  # fmt: skip
 
 
+# A second split the books print for fewer than BOOK_FORM_MIN words of its pattern: accepted for that word alone.
+ACCEPTED_WORD_SPLITS = {
+    "kusinzia": (("ku", "si", "n", "zi", "a"), "pupil's book p. 13; the prenasal pair is one onset in 58 other words"),
+    "eropleni": (("e", "ro", "ple", "ni"), "pupil's book p. 101; the cluster is parted in 24 other words"),
+    "kiislamu": (("ki", "i", "sla", "mu"), "pupil's book p. 126; the cluster is parted in 24 other words"),
+}
+
+
 def accepted_splits(syllables: list[str]) -> list[list[str]]:
-    """syllabify's split and every variant ACCEPTED_SPLITS allows, in any combination (ma-ka-a or ma-kaa)."""
+    """syllabify's split, every variant ACCEPTED_SPLITS allows in any combination (ma-ka-a or ma-kaa), and the
+    word's own entry in ACCEPTED_WORD_SPLITS."""
     splits = [[]]
     for syllable in syllables:
         grown = [[*split, syllable] for split in splits]
         for pattern in ACCEPTED_SPLITS:
             grown += [form for split in splits if (form := pattern.variant(split, syllable))]
         splits = grown
-    return splits
+    word_split = ACCEPTED_WORD_SPLITS.get("".join(syllables))
+    return splits + [list(word_split[0])] if word_split else splits
 
 
 def has_consonant_cluster(word: str) -> bool:
-    """True when a consonant other than a syllabic m/n stands alone, as in loanwords (da-k-ta-ri) and in typos whose
-    w or y comes before a consonant (wnagu)."""
-    syllables, _ = _syllables(_units(normalize(word)))
-    return any(s not in VOWELS and s not in PRENASAL_PARTNERS and _units(s) == [s] for s in syllables)
+    """True when a consonant other than a syllabic m/n stands alone, as in loanwords (da-k-ta-ri, ra-i-s) and in typos
+    whose w or y comes before a consonant (wnagu), or when the word ends in a consonant (ra-i-s, a name like Adam)."""
+    syllables, dangling = _syllables(_units(normalize(word)))
+    return bool(dangling) or any(
+        s not in VOWELS and s not in PRENASAL_PARTNERS and _units(s) == [s] for s in syllables
+    )

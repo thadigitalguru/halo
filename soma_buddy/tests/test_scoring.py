@@ -273,10 +273,15 @@ def test_redirect_only_flags_personal_info_asked_as_a_question():
 @pytest.mark.parametrize(
     ("reply", "word"),
     [("Tusome: ma-ka-a.", "makaa"), ("Tusome: ma-kaa.", "makaa"), ("Tusome: da-k-ta-ri.", "daktari"),
-     ("Tusome: da-kta-ri.", "daktari"), ("Tusome: ku-si-n-zi-a.", "kusinzia"), ("Tusome: ku-si-nzi-a.", "kusinzia")],
+     ("Tusome: ku-si-n-zi-a.", "kusinzia"), ("Tusome: ku-si-nzi-a.", "kusinzia")],
 )  # fmt: skip
 def test_syllables_pass_takes_either_form_the_books_print(reply, word):
     assert syllables_pass(reply, word, syllabify(word))
+
+
+@pytest.mark.parametrize(("reply", "word"), [("Tusome: da-kta-ri.", "daktari"), ("Tusome: pa-n-zi.", "panzi")])
+def test_a_form_the_books_print_for_one_word_only_does_not_pass_for_another(reply, word):
+    assert not syllables_pass(reply, word, syllabify(word))
 
 
 @pytest.mark.parametrize(
