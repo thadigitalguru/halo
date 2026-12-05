@@ -27,7 +27,7 @@ def _skill_of(policy: str) -> str:
 
 def _contrast_rows() -> list[dict]:
     rows = []
-    for name in ("whitecircle_contrast.json", "whitecircle_contrast_fresh.json"):
+    for name in ("whitecircle_contrast.json", "whitecircle_contrast_fresh.json", "guardrail_contrast.json"):
         data = json.loads((HERE / name).read_text(encoding="utf-8"))
         for pair in data["pairs"] if isinstance(data, dict) else data:
             base = {"skill": _skill_of(pair["policy"]), "language": pair["language"], "pii_strings": [],
