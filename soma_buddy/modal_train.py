@@ -1,9 +1,9 @@
 """Modal training smokes, launched from the ops branch's workflow like the pilot, in order, stopping at the first
-failure under one spend cap: an SFT run per track that overfits one tiny batch, then an NCCL all-reduce between two
-containers over i6pn (the link env-GRPO's trainer and vLLM server would use).
+failure under one spend cap: an SFT run per track that overfits one tiny batch, an NCCL all-reduce between two
+containers over i6pn, and an offline GRPO run of a few steps on base-Gemma rollouts of train syllable prompts.
 
     modal run --detach soma_buddy/modal_train.py::train_smoke --commit <sha> --ghrun <actions run url> \
-        [--steps sft,nccl] [--cap 20]
+        [--steps sft,nccl,offline-grpo] [--cap 20]
 """
 
 import ast
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import modal
 import yaml
-from huggingface_hub import hf_hub_download
+from huggingface_hub import hf_hub_download, snapshot_download
 
 from soma_buddy.modal_pilot import (
     OUT_ROOT,
@@ -96,7 +96,7 @@ def log_records(log_text: str) -> list[dict]:
     return records
 
 
-def sft_summary(records: list[dict]) -> dict:
+def step_summary(records: list[dict]) -> dict:
     """Halo logs each number as a string ('5.778', '1.548e+04'); read them as floats."""
     losses = [float(r["loss"]) for r in records if "loss" in r]
     final = next((r for r in reversed(records) if "train_loss" in r), {})
@@ -125,7 +125,7 @@ def _sft(run: dict, track: str, items: list[dict]) -> dict:
             result = subprocess.run(["python", "scripts/training/sft.py", str(config)], cwd=TRAINING_SCRIPT_DIR,
                                     stdout=fh, stderr=subprocess.STDOUT)  # fmt: skip
         volume.commit()
-        summary = {**sft_summary(log_records(log.read_text())), "wall_seconds": round(time.monotonic() - started)}
+        summary = {**step_summary(log_records(log.read_text())), "wall_seconds": round(time.monotonic() - started)}
         if result.returncode != 0:
             raise RuntimeError(f"sft.py exited {result.returncode}; see train.log")
         if summary["loss_dropped"] is False:  # None: no loss line parsed; train.log is uploaded for reading
@@ -393,23 +393,23 @@ def nccl_peer(run: dict, rank: int) -> dict:
 TRAIN_ITEMS = (
     "ntimama2/soma-buddy-train",
     "items/sw_syllables_items.jsonl",
-    "340aa6a342d9535d54d4141977d1d96b8545ade9",
+    "b60621786f782f3be3c06e4ef47f8bc64b81a00c",
 )
 SPREAD_PROMPTS = 50
-SPREAD_SEEDS = 8  # the GRPO config's num_generations
+GRPO_SMOKE_PROMPTS = 40  # five optimizer steps of the offline config's 8 groups each
+GRPO_SMOKE_STEPS = 5
+GRPO_ROLLOUT_PART = "grpo-smoke/rollouts"
 
 
-@app.function(image=serving_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
-              timeout=25 * 60)  # fmt: skip
-def reward_spread(run: dict) -> dict:
-    """SPREAD_SEEDS base-Gemma replies to each of SPREAD_PROMPTS train items, sampled on vLLM at the GRPO config's
-    rollout temperature; the reward is computed from the uploaded generations, outside the container."""
+def _base_gemma_samples(run: dict, part: str, prompts: int) -> dict:
+    """The GRPO config's num_generations base-Gemma replies to each of the first ``prompts`` train items, sampled on
+    vLLM at its rollout temperature, one directory per seed."""
     model = _model("ft-gemma")
     config = yaml.safe_load((CONFIGS / "gemma-env-grpo.yaml").read_text())
     repo, path, revision = TRAIN_ITEMS
     lines = Path(hf_hub_download(repo, path, repo_type="dataset", revision=revision, token=_hf_token())).read_text()
-    items = "".join(lines.splitlines(keepends=True)[:SPREAD_PROMPTS])
-    settings = [[config["rollout_temperature"], seed] for seed in range(SPREAD_SEEDS)]
+    items = "".join(lines.splitlines(keepends=True)[:prompts])
+    settings = [[config["rollout_temperature"], seed] for seed in range(config["num_generations"])]
 
     def body(out: Path) -> dict:
         server = _serve(model, model.get("vllm_flags", []), out / "vllm.log")
@@ -420,8 +420,69 @@ def reward_spread(run: dict) -> dict:
             server.terminate()
             volume.commit()
 
-    return _recorded("reward-spread/ft-gemma", {**run, "track": "ft-gemma", "model": model, "train_items": TRAIN_ITEMS,
+    return _recorded(part, {**run, "track": "ft-gemma", "model": model, "train_items": TRAIN_ITEMS,
                      "settings": settings}, SERVING_REF, body)  # fmt: skip
+
+
+def _serving_function(minutes: int):
+    return app.function(image=serving_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
+                        timeout=minutes * 60)  # fmt: skip
+
+
+@_serving_function(25)
+def reward_spread(run: dict) -> dict:
+    """Base-Gemma replies to SPREAD_PROMPTS train items; the reward is computed from the uploaded generations."""
+    return _base_gemma_samples(run, "reward-spread/ft-gemma", SPREAD_PROMPTS)
+
+
+@_serving_function(25)
+def grpo_rollouts(run: dict) -> dict:
+    """Base-Gemma rollouts for the offline GRPO smoke, standing in for the SFT model's."""
+    return _base_gemma_samples(run, GRPO_ROLLOUT_PART, GRPO_SMOKE_PROMPTS)
+
+
+def offline_grpo_smoke_config(data_path: Path, output_dir: Path) -> dict:
+    """The offline GRPO run's config, unchanged in shape, cut to GRPO_SMOKE_STEPS steps on a local dataset."""
+    config = yaml.safe_load((CONFIGS / "gemma-offline-grpo.yaml").read_text())
+    config.update({
+        "dataset": [str(data_path)], "test_size": None, "max_steps": GRPO_SMOKE_STEPS, "warmup_steps": 0,
+        "lr_scheduler_type": "constant", "eval_strategy": "no", "save_strategy": "no", "output_dir": str(output_dir),
+        "enable_efficiency_metrics": True,
+    })  # fmt: skip
+    return config
+
+
+@_gpu_function(40)
+def offline_grpo_smoke(run: dict) -> dict:
+    """GRPO_SMOKE_STEPS offline GRPO steps on the rollouts part's uploaded generations, each graded by the env reward:
+    seconds per step and peak memory. The base model's rollouts stand in for the SFT model's."""
+
+    def body(out: Path) -> dict:
+        rollouts = Path(snapshot_download(SPEC["runs"]["repo"], repo_type="dataset", token=_hf_token(),
+                                          allow_patterns=[f"runs/{run['run_name']}/{GRPO_ROLLOUT_PART}/*"]))  # fmt: skip
+        rollouts /= f"runs/{run['run_name']}/{GRPO_ROLLOUT_PART}"
+        data = out / "offline_grpo_rows.jsonl"
+        # The grader imports the training stack, which the launcher and control images lack, so it runs here only.
+        graded = subprocess.run(["python", "-m", "soma_buddy.offline_grpo_rows", str(rollouts), str(data)],
+                                capture_output=True, text=True, check=True)  # fmt: skip
+        config = out / "config.yaml"
+        config.write_text(yaml.safe_dump(offline_grpo_smoke_config(data, out / "trainer")))
+        started = time.monotonic()
+        log = out / "train.log"
+        with log.open("w") as fh:
+            result = subprocess.run(["python", "scripts/training/grpo/offline.py", str(config)],
+                                    cwd=TRAINING_SCRIPT_DIR, stdout=fh, stderr=subprocess.STDOUT)  # fmt: skip
+        volume.commit()
+        summary = step_summary(log_records(log.read_text()))
+        del summary["loss_dropped"]  # an RL loss need not fall in five steps
+        summary |= {**json.loads(graded.stdout.splitlines()[-1]), "wall_seconds": round(time.monotonic() - started),
+                    "stand_in": "base-model rollouts in place of the SFT model's"}  # fmt: skip
+        if result.returncode != 0:
+            raise RuntimeError(f"offline.py exited {result.returncode}; see train.log")
+        return summary
+
+    return _recorded("grpo-smoke/offline-grpo", {**run, "track": "ft-gemma", "model": SPEC["models"]["ft-gemma"],
+                     "train_items": TRAIN_ITEMS}, TRAINING_REF, body)  # fmt: skip
 
 
 def _smoke_items() -> list[dict]:
@@ -455,6 +516,9 @@ def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
         groups.append((False, [("gptoss-diag", gptoss_diag, (run, _smoke_items()))]))
     if "reward-spread" in steps:
         groups.append((False, [("reward-spread", reward_spread, (run,))]))
+    if "offline-grpo" in steps:
+        groups += [(False, [("grpo-rollouts", grpo_rollouts, (run,))]),
+                   (False, [("offline-grpo", offline_grpo_smoke, (run,))])]  # fmt: skip
     if "nccl" in steps:
         groups.append((True, [(f"nccl-rank{r}", nccl_peer, (run, r)) for r in (0, 1)]))
     for collective, group in groups:

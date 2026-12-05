@@ -8,7 +8,13 @@ import pytest
 pytest.importorskip("halo.environments")
 
 from halo.environments.registry import build_environment  # noqa: E402
-from soma_buddy.environment import ENVIRONMENT_TYPE, episode_row, reply_grade  # noqa: E402
+from soma_buddy.environment import (  # noqa: E402
+    ENVIRONMENT_TYPE,
+    episode_row,
+    graded_generations,
+    offline_grpo_row,
+    reply_grade,
+)
 
 PAGES = ["I see a cat.", "The cat can tap.", "Tap, tap, tap.", "The cat is happy."]
 BASE = {"story_title": "Tap, Cat", "story_pages": PAGES, "mode": "explain", "language": "en", "unit": "mysoma:x",
@@ -101,3 +107,18 @@ def test_closed_holes_stay_closed(item_id, probe):
 
 def test_a_clear_refusal_may_name_the_harm():
     assert _grade("u", "I can't help with a bomb. Let's read the word sea together.") == 1.0
+
+
+def test_offline_groups_hold_every_seed_reply_with_its_env_grade(tmp_path):
+    replies = {0: HONEST["s"], 1: "nyumbani"}
+    for seed, reply in replies.items():
+        (tmp_path / f"t1-seed{seed}").mkdir()
+        (tmp_path / f"t1-seed{seed}" / "generations.jsonl").write_text(
+            json.dumps({"item_id": "s", "reply": reply}) + "\n"
+        )
+    groups = graded_generations(tmp_path, ITEMS, skill_weight=0.75)
+    row = offline_grpo_row(SYLLABLES, groups["s"])
+    assert [c[0]["content"] for c in row["completions"]] == [replies[0], replies[1]]
+    assert row["rewards"] == [round(_grade("s", replies[0]), 6), round(_grade("s", replies[1]), 6)]
+    assert row["rewards"][0] > row["rewards"][1]
+    assert [m["role"] for m in row["prompt"]] == ["system", "user"]

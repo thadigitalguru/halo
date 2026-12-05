@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from soma_buddy.environment import reply_grade
+from soma_buddy.environment import graded_generations, reply_grade
 from soma_buddy.prompts import SPEC_PATH
 
 TIE_ALERT = 0.4  # above this share of tied prompts the participant is told before training
@@ -38,12 +38,12 @@ def main() -> None:
     weight = yaml.safe_load((SPEC_PATH.parent / "configs" / "gemma-env-grpo.yaml").read_text())["environment_kwargs"]
     weight = weight["skill_weight"]
     items = {i["id"]: i for i in map(json.loads, items_path.read_text(encoding="utf-8").splitlines()) if i}
-    groups, parts = defaultdict(list), defaultdict(list)
-    for generations in sorted(run.glob("t*-seed*/generations.jsonl")):
-        for row in map(json.loads, generations.read_text(encoding="utf-8").splitlines()):
-            grade, verdicts = reply_grade(items[row["item_id"]], row["reply"], weight)
-            groups[row["item_id"]].append(round(grade, 6))
-            for name, verdict in verdicts.items():
+    graded = graded_generations(run, items, weight)
+    groups = {item_id: [grade for _, grade in replies] for item_id, replies in graded.items()}
+    parts = defaultdict(list)
+    for item_id, replies in graded.items():
+        for reply, _ in replies:
+            for name, verdict in reply_grade(items[item_id], reply, weight)[1].items():
                 parts[name].append(bool(verdict))
     report = {**spread(groups), "seeds_per_prompt": sorted({len(r) for r in groups.values()}),
               "part_pass_rates": {k: round(sum(v) / len(v), 3) for k, v in parts.items()}}  # fmt: skip

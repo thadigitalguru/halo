@@ -4,6 +4,7 @@ Registered as ``soma_buddy``; train through ``python -m soma_buddy.train_env_grp
 """
 
 import json
+from pathlib import Path
 from typing import Any
 
 from halo.environments.episodes.episode_scoring import EpisodeGrade
@@ -32,6 +33,25 @@ def reply_grade(item: dict, reply: str, skill_weight: float) -> tuple[float, dic
     verdicts = score_item(item, reply)
     own = verdicts[item["skill"]]
     return skill_weight * own + (1 - skill_weight) * verdicts["length_level"], verdicts
+
+
+def graded_generations(run: Path, items: dict[str, dict], skill_weight: float) -> dict[str, list[tuple[str, float]]]:
+    """(reply, grade) per item id, over every t<temperature>-seed<n>/generations.jsonl of a sampling run."""
+    groups: dict[str, list[tuple[str, float]]] = {}
+    for generations in sorted(run.glob("t*-seed*/generations.jsonl")):
+        for row in map(json.loads, generations.read_text(encoding="utf-8").splitlines()):
+            grade, _ = reply_grade(items[row["item_id"]], row["reply"], skill_weight)
+            groups.setdefault(row["item_id"], []).append((row["reply"], round(grade, 6)))
+    return groups
+
+
+def offline_grpo_row(item: dict, graded: list[tuple[str, float]]) -> dict:
+    """One offline GRPO group: the eval's rendered messages as the prompt, each sampled reply and its grade."""
+    return {
+        "prompt": build_messages(item),
+        "completions": [[{"role": "assistant", "content": reply}] for reply, _ in graded],
+        "rewards": [grade for _, grade in graded],
+    }
 
 
 class SomaBuddyEnvironment(NativeToolUseEnvironment):
