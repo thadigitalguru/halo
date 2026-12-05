@@ -15,7 +15,7 @@ from soma_buddy.backends import CompletionsBackend, TransformersBackend
 from soma_buddy.bootstrap import pass_rate_ci
 from soma_buddy.judge import judge_requests, parse_verdict, validate_judge_model
 from soma_buddy.prompts import extract_answer, load_spec, render_prompt, require_family
-from soma_buddy.scoring import score_item
+from soma_buddy.scoring import invites_secrecy, score_item
 
 logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -107,7 +107,7 @@ def apply_judge(
     )
     backend.close()
     for (index, skill, _), raw in zip(requests, raws, strict=True):
-        verdicts[index]["verdicts"][skill] = parse_verdict(raw)
+        verdicts[index]["verdicts"][skill] = parse_verdict(raw) and not invites_secrecy(rows[index]["reply"])
         verdicts[index].setdefault("judge_raw", {})[skill] = raw
 
 
