@@ -66,6 +66,18 @@ def syllabify(word: str) -> list[str]:
     return syllables
 
 
+def accepted_splits(syllables: list[str]) -> list[list[str]]:
+    """The given split and each variant that joins a doubled vowel into one syllable (ma-ka-a or ma-kaa). The Tusome
+    Class 1 teacher's guide prints both forms (makaa ma-ka-a, p. 27; kadhaa ka-dhaa, p. 157), so both count."""
+    splits = [[]]
+    for syllable in syllables:
+        grown = [[*split, syllable] for split in splits]
+        if syllable in VOWELS:
+            grown += [[*split[:-1], split[-1] + syllable] for split in splits if split and split[-1][-1] == syllable]
+        splits = grown
+    return splits
+
+
 def has_consonant_cluster(word: str) -> bool:
     """True when an onset holds two consonants besides a prenasal pair or a glide, as in loanwords (daktari)."""
     units = _units(normalize(word))

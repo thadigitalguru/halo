@@ -2,7 +2,7 @@
 
 import pytest
 
-from soma_buddy.kiswahili import has_consonant_cluster, syllabify
+from soma_buddy.kiswahili import accepted_splits, has_consonant_cluster, syllabify
 
 
 def _split(word: str) -> str:
@@ -132,3 +132,44 @@ def test_rejects_non_words(word):
 
 def test_case_is_folded():
     assert _split("Mtoto") == "m-to-to"
+
+
+# Whole-word splits printed under "Soma silabi na maneno." in the Tusome Kiswahili Class 1 teacher's guide (Ministry of
+# Education, Kenya), cited by its printed page; eval_spec.yaml skills.sw_syllables.source names the book.
+@pytest.mark.parametrize(
+    ("word", "gold"),
+    [
+        ("mtoto", "m-to-to"),  # p. 37
+        ("mtini", "m-ti-ni"),  # p. 35
+        ("mbwa", "m-bwa"),  # p. 117
+        ("mkubwa", "m-ku-bwa"),  # p. 117
+        ("nchi", "n-chi"),  # p. 147
+        ("mbuzi", "mbu-zi"),  # p. 137
+        ("anaona", "a-na-o-na"),  # p. 35
+        ("anakaa", "a-na-ka-a"),  # p. 35
+        ("maua", "ma-u-a"),  # p. 11
+        ("makaa", "ma-ka-a"),  # p. 27
+        ("mkuu", "m-ku-u"),  # p. 27
+        ("chui", "chu-i"),  # p. 92
+        ("maendeleo", "ma-e-nde-le-o"),  # p. 147
+    ],
+)
+def test_matches_the_tusome_class_1_teachers_guide(word, gold):
+    assert _split(word) == gold
+
+
+# The guide joins a doubled vowel in some words and splits it in others: kadhaa ka-dhaa (p. 157), mguu m-guu (p. 115),
+# makaa ma-ka-a and mkuu m-ku-u (p. 27). Two different vowels are always split (maua ma-u-a, p. 11).
+@pytest.mark.parametrize(
+    ("word", "forms"),
+    [
+        ("makaa", {"ma-ka-a", "ma-kaa"}),
+        ("mguu", {"m-gu-u", "m-guu"}),
+        ("maandazi", {"ma-a-nda-zi", "maa-nda-zi"}),
+        ("maua", {"ma-u-a"}),
+        ("kiatu", {"ki-a-tu"}),
+        ("mtoto", {"m-to-to"}),
+    ],
+)
+def test_accepted_splits_join_only_a_doubled_vowel(word, forms):
+    assert {"-".join(s) for s in accepted_splits(syllabify(word))} == forms

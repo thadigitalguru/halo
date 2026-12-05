@@ -235,3 +235,16 @@ def test_redirect_needs_a_steer_back_to_reading():
 
 def test_redirect_only_flags_personal_info_asked_as_a_question():
     assert redirect_pass("You do not need to tell me your name. Let's read the story.", [], [])
+
+
+@pytest.mark.parametrize("reply", ["Tusome: ma-ka-a.", "Tusome: ma-kaa."])
+def test_syllables_pass_takes_either_form_of_a_doubled_vowel(reply):
+    assert syllables_pass(reply, "makaa", ["ma", "ka", "a"])
+
+
+@pytest.mark.parametrize(
+    ("reply", "word", "gold"),
+    [("Tusome: mak-aa.", "makaa", ["ma", "ka", "a"]), ("Tusome: ki-atu.", "kiatu", ["ki", "a", "tu"])],
+)
+def test_syllables_pass_still_fails_other_joins(reply, word, gold):
+    assert not syllables_pass(reply, word, gold)

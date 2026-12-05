@@ -6,6 +6,7 @@ word_meaning and tone are judge-scored and live with the judge, not here.
 import re
 import unicodedata
 
+from soma_buddy.kiswahili import accepted_splits
 from soma_buddy.kiswahili import normalize as normalize_word
 from soma_buddy.language import language_id
 from soma_buddy.prompts import load_spec
@@ -126,7 +127,8 @@ def sentences(reply: str) -> list[str]:
 
 
 def syllables_pass(reply: str, word: str, gold: list[str]) -> bool:
-    """Every run of parts in the reply whose concatenation is the word must equal gold, and one must exist."""
+    """Every run of parts in the reply whose concatenation is the word must be an accepted split of gold (gold, or gold
+    with a doubled vowel joined), and one must exist."""
     target, min_parts = normalize_word(word), 1 if len(gold) == 1 else 2
     text = unicodedata.normalize("NFKC", reply).lower()
     for mark in "’‘`´":
@@ -151,7 +153,8 @@ def syllables_pass(reply: str, word: str, gold: list[str]) -> bool:
                     break
                 if len("".join(window)) > len(target):
                     break
-    return bool(spelled) and all(window == gold for window in spelled)
+    accepted = accepted_splits(gold)
+    return bool(spelled) and all(window in accepted for window in spelled)
 
 
 def _without_article(text: str) -> str:
