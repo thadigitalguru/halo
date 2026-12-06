@@ -18,7 +18,6 @@ def test_spec_and_data_ship_and_tests_and_sheets_do_not():
 
 
 def test_pilot_parts_add_a_temperature_0_pass_on_seed_0_and_one_vllm_parity_part_per_track():
-
     parts = pilot_parts(["a", "b"], [0, 1, 2], parity=True)
     transformers = [p for p in parts if p[0] == "transformers"]
     assert len(transformers) == 6 and len([p for p in parts if p[0] == "vllm"]) == 2
@@ -29,7 +28,6 @@ def test_pilot_parts_add_a_temperature_0_pass_on_seed_0_and_one_vllm_parity_part
 
 
 def test_estimated_spend_counts_each_part_from_spawn_to_end_or_now():
-
     parts = [{"spawned": 0, "ended": 1800}, {"spawned": 600, "ended": None}]
     assert estimated_spend(parts, now=4200, usd_per_hour=10) == 5 + 10
 

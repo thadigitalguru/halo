@@ -19,6 +19,7 @@ SUPPORT_SCORE = 90
 MOJIBAKE = re.compile("[ÂÃ]|â€")
 CONFIDENCE_LEVELS = ((3, "high"), (2, "medium"), (-99, "low"))
 
+
 def full_story(item: dict, stories: dict[str, dict]) -> dict:
     """{title, pages, source} of the item's whole story: the crawled African Storybook page for an ``asb:`` unit,
     else the item's own pages (MySoma's stories ship whole in src/data.ts)."""

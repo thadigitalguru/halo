@@ -69,6 +69,17 @@ plan:
       rejected, so AWS credits were not checked
     cuts_in_order: smaller env-GRPO (fewer steps or rollouts); ft-hf SFT only; drop ft-hf
 
+submission_checklist:  # for the Day 8 (2026-12-09) push to the public fork; nothing goes public without the participant's yes
+  - before the first push to thadigitalguru/halo, disable there, through Actions settings and not by editing
+    workflow files, the workflows disabled on halo-private on 2026-12-06 (sensitive-label, pr-gate,
+    approve-contributor, approve-merged-contributor, branch-cleanup, stale, Publish whitehalo, whitehalo, cpu-tests,
+    gpu-tests, docs, lint), so the public submission shows no failing checks; Dependabot Updates has no disable
+    switch in the API and needs the participant's decision there too
+  - open no pull request; submissions are branches. The open pull request list of the fork is empty
+  - soma_buddy/prepush.sh passes on every pushed track branch
+  - gh run list on the fork shows no failed run after the push
+  - the participant says yes before the fork, the Hugging Face repos, the writeup or an X post goes public
+
 changes:
   - {date: 2026-12-06, what: "Cut 1 of cuts_in_order: one offline RL round on Dec 8; Cut 2 and Cut 3 trigger times set",
      why: "the participant's decision; see plan.revised_2026_12_06", code: none}
