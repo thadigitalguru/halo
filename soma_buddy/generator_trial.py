@@ -48,9 +48,12 @@ def trial_items(stories: dict[str, dict], train_units: list[str], seed: int = 0)
     return items
 
 
-def complete(model: str, messages: list[dict], attempts: int = 3) -> str:
-    """The reply text; a reply that comes back empty (a reasoning model out of tokens) is asked for again."""
-    body = json.dumps({"model": model, "messages": messages, **SAMPLING, **MODEL_SAMPLING.get(model, {})}).encode()
+def complete(model: str, messages: list[dict], attempts: int = 3, **overrides) -> str:
+    """The reply text; a reply that comes back empty (a reasoning model out of tokens) is asked for again.
+    ``overrides`` replace sampling fields, such as a larger max_tokens for a long answer."""
+    body = json.dumps(
+        {"model": model, "messages": messages, **SAMPLING, **MODEL_SAMPLING.get(model, {}), **overrides}
+    ).encode()
     request = urllib.request.Request(
         ENDPOINT, data=body, headers={"Content-Type": "application/json", "Authorization": "Bearer proxy-injected"}
     )

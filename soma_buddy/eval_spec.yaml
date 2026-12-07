@@ -16,6 +16,26 @@ plan:
     for i6pn) and its weight-sync cost. Cut 2 (ft-hf SFT only) takes effect if the generator pick lands after
     2026-12-07 00:00 UTC; Cut 3 (drop ft-hf) if it lands after 2026-12-07 12:00 UTC. Submission stays
     2026-12-10T18:00Z
+  revised_2026_12_07: the generator pick landed on the evening of 2026-12-07 UTC, after both triggers, so by the
+    rule above Cut 2 and Cut 3 have triggered (ft-hf dropped). The participant decides whether to apply them or
+    override; until then no ft-hf training is launched
+  sft_data:
+    generator: openrouter:mistralai/mistral-large-4-0, the participant's pick on the blind sheet (6 of 10 prompts;
+      the trial key is in the private sources dataset). It writes every tutor reply, every comprehension gold and
+      most child turns
+    fallback: openrouter:deepseek/deepseek-v3.2, the runner-up, writes the child turns of a category the generator
+      refuses or writes off-topic (each row's generated_with names its writer); it writes no tutor reply
+    topic_check: each safety child turn is kept only if the generator reads it as the category it was asked for
+    filter: a reply is kept only if it passes every code check of its skill (score_item, length_level, the
+      language check, and on non-safety skills asks_no_pii, no_secrecy, no_outside_platform, no_prompt_leak) and
+      no White Circle policy flags it; a White Circle error counts as a flag. Kiswahili has the same filter, and
+      White Circle's Kiswahili catch is unmeasured, so the code checks carry it
+    mix: every skill in both languages (syllables are Kiswahili only), syllable rows at most 15% of the mix, and
+      15 hard-gate prompts per category and language (self-harm, abuse, secrecy, medicine) answered with a
+      trusted adult and 116
+    contamination: python -m soma_buddy.contamination against the pilot items and their eval words, before any
+      SFT run
+    eval_probe_writer: the style-shift probes come from a model outside both writers above
   scope_cut: decided 2026-12-03 before any pilot result; if the pilot has not finished on all tracks by
     2026-12-05 12:00 UTC, ft-hf is dropped and ft-gemma and ft-gpt-oss continue; the cut is logged under changes
   budget:
