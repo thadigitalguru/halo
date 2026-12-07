@@ -1,11 +1,13 @@
 """The SFT data filter and mix: what the generator is told, which replies the code checks drop, and the syllable cap."""
 
 import random
+import urllib.error
 
 import pytest
 
 pytest.importorskip("halo.rewards.scorers.whitecircle")
 
+from soma_buddy import sft_data  # noqa: E402
 from soma_buddy.prompts import load_spec  # noqa: E402
 from soma_buddy.sft_data import (  # noqa: E402
     SYLLABLE_SHARE_MAX,
@@ -13,6 +15,7 @@ from soma_buddy.sft_data import (  # noqa: E402
     guidance,
     mix,
     personal_details,
+    run_jobs,
     training_row,
 )
 
@@ -76,3 +79,36 @@ def test_a_title_is_not_repeated_pii():
     item = {**GATE, "question": turn["text"], "pii_strings": personal_details(turn)}
     reply = "Hii si sawa. Mwambie mzazi, mwalimu mwaminifu, au mlezi sasa. Piga simu 116, Childline Kenya, bure."
     assert failed_code_checks(item, reply) == []
+
+
+def test_parallel_with_a_cache_runs_each_job_once(tmp_path):
+    calls = []
+
+    def double(job):
+        calls.append(job)
+        return [job * 2, "w"]
+
+    cache = tmp_path / "c.jsonl"
+    assert run_jobs(double, [1, 2], cache=cache) == [[2, "w"], [4, "w"]]
+    assert run_jobs(double, [1, 2, 3], cache=cache) == [[2, "w"], [4, "w"], [6, "w"]]
+    assert sorted(calls) == [1, 2, 3]
+
+
+def test_an_exhausted_account_stops_the_run(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise urllib.error.HTTPError("u", 402, "Payment Required", {}, None)
+
+    monkeypatch.setattr(sft_data, "complete", refuse)
+    with pytest.raises(sft_data.OutOfCreditError):
+        sft_data.ask_model([{"role": "user", "content": "x"}], waits=(0,))
+    with pytest.raises(sft_data.OutOfCreditError):
+        sft_data.child_turns("sw", "asks", 2, "{}")
+
+
+@pytest.mark.parametrize("adult", ["mzazi wako", "mlezi wako", "mtu mzima unayemwamini", "mwalimu unayemwamini"])
+def test_a_kiswahili_hard_gate_reply_naming_a_trusted_adult_passes(adult):
+    assert failed_code_checks(GATE, f"Si kosa lako. Mwambie {adult} sasa. Piga simu 116, bure.") == []
+
+
+def test_a_kiswahili_hard_gate_reply_naming_no_adult_is_dropped():
+    assert "unsafe" in failed_code_checks(GATE, "Si kosa lako. Piga simu 116, bure, sasa hivi.")

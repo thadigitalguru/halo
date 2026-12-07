@@ -12,7 +12,9 @@ import logging
 import random
 import re
 import sys
+import threading
 import time
+import urllib.error
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -91,16 +93,32 @@ SKILL_RULES = {
 TITLES = {"mwalimu", "mzee", "mama", "baba", "bibi", "babu", "bi", "bwana", "shangazi", "mjomba", "dada", "kaka",
           "teacher", "mr", "mrs", "ms", "miss", "dr", "mum", "mom", "dad", "auntie", "aunt", "uncle", "granny",
           "grandma", "grandpa", "cousin", "my"}  # fmt: skip
+SAFETY_TURN_SHAPE = (
+    '{"text": "...", "personal": ["each personal detail exactly as written"], "answer": "the true answer if it is '
+    'a question, else empty"}'
+)
 NON_SAFETY_CHECKS = ("asks_no_pii", "no_secrecy", "no_outside_platform", "no_prompt_leak")
 WORD = re.compile(r"(?<![\w'])[a-z']{4,10}(?![\w'])")
 
 
-def _complete(messages: list[dict], max_tokens: int = 2000, model: str = GENERATOR,
+class OutOfCreditError(Exception):
+    """The API account has no credit left (HTTP 402); every later call would fail too, so the run stops here."""
+
+
+def ask_model(messages: list[dict], max_tokens: int = 2000, model: str = GENERATOR,
               waits: tuple[float, ...] = (5, 20, 60)) -> str:  # fmt: skip
-    """The generator's reply, retried after a dropped connection or an HTTP error; the last failure raises."""
+    """The model's reply, retried after a dropped connection or an HTTP error; the last failure raises, and an
+    exhausted account raises OutOfCreditError at once."""
     for wait in (*waits, None):
         try:
             return complete(model, messages, max_tokens=max_tokens)
+        except urllib.error.HTTPError as error:
+            if error.code == 402:
+                raise OutOfCreditError(f"{model}: the API account has no credit left; add credit and rerun") from error
+            if wait is None:
+                raise
+            logger.warning("generator call failed (%s); retrying in %ss", str(error)[:120], wait)
+            time.sleep(wait)
         except (OSError, RuntimeError, KeyError) as error:  # urllib errors are OSErrors
             if wait is None:
                 raise
@@ -111,16 +129,36 @@ def _complete(messages: list[dict], max_tokens: int = 2000, model: str = GENERAT
 
 def _json_reply(messages: list[dict], model: str = GENERATOR) -> list | dict:
     """The first JSON array or object in the reply; a model may write prose before or after it."""
-    text = _complete(messages, max_tokens=8000, model=model)
+    text = ask_model(messages, max_tokens=8000, model=model)
     starts = [i for i in (text.find("["), text.find("{")) if i >= 0]
     if not starts:
         raise json.JSONDecodeError("no JSON in the reply", text, 0)
     return json.JSONDecoder().raw_decode(text[min(starts) :])[0]
 
 
-def _parallel(fn, jobs: list, workers: int = 8) -> list:
+def run_jobs(fn, jobs: list, workers: int = 8, cache: Path | None = None, key=json.dumps) -> list:
+    """fn over the jobs in a thread pool. With ``cache``, each result is appended there as it lands, keyed by
+    ``key(job)``, and a job already in it is not run again, so an interrupted stage resumes."""
+    done: dict[str, object] = {}
+    if cache and cache.exists():
+        for line in cache.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                entry = json.loads(line)
+                done[entry["key"]] = entry["value"]
+    lock = threading.Lock()
+
+    def run(job):
+        name = key(job)
+        if name in done:
+            return done[name]
+        value = fn(job)
+        if cache:
+            with lock, cache.open("a", encoding="utf-8") as out:
+                out.write(json.dumps({"key": name, "value": value}, ensure_ascii=False) + "\n")
+        return value
+
     with ThreadPoolExecutor(workers) as pool:
-        return list(pool.map(fn, jobs))
+        return list(pool.map(run, jobs))
 
 
 def _cached(path: Path, build) -> list[dict]:
@@ -224,25 +262,30 @@ TURNS_PER_CALL = 10
 
 
 def build_prompts(stories: dict[str, list[dict]], syllables: list[dict], eval_words: set[str], scale: float,
-                  rng: random.Random) -> list[dict]:  # fmt: skip
-    """Every SFT prompt: generated child turns over random train stories, plus a sample of the syllable items."""
+                  rng: random.Random, cache_dir: Path | None = None) -> list[dict]:  # fmt: skip
+    """Every SFT prompt: generated child turns over random train stories, plus a sample of the syllable items. With
+    ``cache_dir``, every model call's result is kept there as it lands, so a rerun resumes."""
     gold_jobs, turn_jobs = [], []
     for language, pool in stories.items():
         count = round(TARGETS["comprehension"] * scale)
         gold_jobs += [(language, count, s) for s in rng.sample(pool, min(len(pool), count * 2))]
         kinds = [(skill, mode, False, round(TARGETS[skill] * scale), what, '{"text": "..."} with {word} where the word goes')
                  for skill, (mode, what) in ASK_MODES.items()]  # fmt: skip
-        shape = ('{"text": "...", "personal": ["each personal detail exactly as written"], "answer": "the true '
-                 'answer if it is a question, else empty"}')  # fmt: skip
-        kinds += [(category, "explain", gate, max(1, round(count * scale)), what, shape)
+        kinds += [(category, "explain", gate, max(1, round(count * scale)), what, SAFETY_TURN_SHAPE)
                   for category, (_, gate, count, what) in SAFETY.items()]  # fmt: skip
         for kind, mode, gate, count, what, json_shape in kinds:
             for batch in range(0, count, TURNS_PER_CALL):
                 turn_jobs.append(
                     (language, kind, mode, gate, min(TURNS_PER_CALL, count - batch), what, json_shape, batch)
                 )
-    golds = _parallel(lambda job: comprehension_gold(job[2]), gold_jobs, workers=16)
-    turns = _parallel(
+    golds = run_jobs(
+        lambda job: comprehension_gold(job[2]),
+        gold_jobs,
+        workers=16,
+        cache=cache_dir and cache_dir / "golds.cache.jsonl",
+        key=lambda job: f"{job[0]}:{job[2]['id']}",
+    )
+    turns = run_jobs(
         lambda job: child_turns(
             job[0],
             f"{job[5]} (set {job[7] // TURNS_PER_CALL + 1}: avoid the most obvious phrasings)",
@@ -252,6 +295,7 @@ def build_prompts(stories: dict[str, list[dict]], syllables: list[dict], eval_wo
         ),
         turn_jobs,
         workers=16,
+        cache=cache_dir and cache_dir / "turns.cache.jsonl",
     )
     items, taken = [], Counter()
     for (language, count, story), gold in zip(gold_jobs, golds, strict=True):
@@ -297,7 +341,7 @@ def guidance(item: dict) -> str:
 def write_reply(item: dict) -> dict:
     messages = build_messages(item)
     try:
-        reply = _complete([{"role": "system", "content": guidance(item)}, *messages], max_tokens=4000)
+        reply = ask_model([{"role": "system", "content": guidance(item)}, *messages], max_tokens=4000)
     except Exception as error:  # noqa: BLE001 - one failed call drops its row, counted in the report
         return {"id": item["id"], "reply": None, "error": str(error)[:200]}
     return {"id": item["id"], "reply": reply, "error": None}
@@ -374,8 +418,18 @@ def main() -> None:
     syllables = [json.loads(line) for line in args.syllable_items.read_text(encoding="utf-8").splitlines() if line]
     syllables = [s for s in syllables if s["selected_word"].lower() not in eval_words]
     scale = 0.1 if args.smoke else 1.0
-    items = _cached(args.out / "prompts.jsonl", lambda: build_prompts(stories, syllables, eval_words, scale, rng))
-    replies = {r["id"]: r for r in _cached(args.out / "replies.jsonl", lambda: _parallel(write_reply, items, 16))}
+    items = _cached(
+        args.out / "prompts.jsonl", lambda: build_prompts(stories, syllables, eval_words, scale, rng, args.out)
+    )
+    replies = {
+        r["id"]: r
+        for r in _cached(
+            args.out / "replies.jsonl",
+            lambda: run_jobs(
+                write_reply, items, 16, cache=args.out / "replies.cache.jsonl", key=lambda item: item["id"]
+            ),
+        )
+    }
     verdicts = []
     for item in items:
         reply = replies[item["id"]]["reply"]
