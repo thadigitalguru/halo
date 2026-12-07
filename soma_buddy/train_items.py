@@ -29,10 +29,8 @@ def story_words(story: dict) -> set[str]:
 
 def is_syllable_word(word: str) -> bool:
     """A Kiswahili word the syllabifier splits into 2 to 4 syllables, with no loanword cluster."""
-    if has_consonant_cluster(word):
-        return False
     try:
-        return 2 <= len(syllabify(word)) <= 4
+        return not has_consonant_cluster(word) and 2 <= len(syllabify(word)) <= 4
     except ValueError:
         return False
 

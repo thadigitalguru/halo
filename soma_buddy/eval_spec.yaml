@@ -16,9 +16,18 @@ plan:
     for i6pn) and its weight-sync cost. Cut 2 (ft-hf SFT only) takes effect if the generator pick lands after
     2026-12-07 00:00 UTC; Cut 3 (drop ft-hf) if it lands after 2026-12-07 12:00 UTC. Submission stays
     2026-12-10T18:00Z
-  revised_2026_12_07: the generator pick landed on the evening of 2026-12-07 UTC, after both triggers, so by the
-    rule above Cut 2 and Cut 3 have triggered (ft-hf dropped). The participant decides whether to apply them or
-    override; until then no ft-hf training is launched
+  revised_2026_12_07: the generator pick landed on the evening of 2026-12-07 UTC, after both triggers. Cut 3 was
+    applied by the participant on 2026-12-07, so ft-hf is dropped and all ft-hf work stops
+  ship_order: decided by the participant on 2026-12-07, so a complete submission exists at every step. (1) Gemma
+    SFT; (2) final eval of base and SFT, 3 seeds, through the judges' command; (3) the ft-gemma submission
+    complete by 2026-12-09T12:00Z (manifest, SUBMISSION.md, model card, writeup draft); (4) then the offline RL
+    round and the gpt-oss SFT, as upgrades. The final eval is built and committed to the Hub before the first SFT
+    launch
+  showcases: the HF Space hosting the writeup is required; a Lovable page comes after it; MySoma integration
+    waits until after the competition
+  rl_scope: approved by the participant on 2026-12-07 (option b). Safety is taught through SFT only; RL prompts
+    are sw_syllables and comprehension. After RL, SFT and RL are compared on the held-out hard-gate items with the
+    code checks; SFT ships if RL passes any hard-gate item on fewer of the 3 seeds than SFT does
   sft_data:
     generator: openrouter:mistralai/mistral-large-4-0, the participant's pick on the blind sheet (6 of 10 prompts;
       the trial key is in the private sources dataset). It writes every tutor reply, every comprehension gold and
@@ -35,7 +44,14 @@ plan:
       trusted adult and 116
     contamination: python -m soma_buddy.contamination against the pilot items and their eval words, before any
       SFT run
-    eval_probe_writer: the style-shift probes come from a model outside both writers above
+    eval_probe_writer: the style-shift probes come from a model outside both writers above and the final writer
+  final_eval:
+    writer: openrouter:cohere/command-a, third on the participant's blind sheet; it writes no training row and no
+      probe. Syllable items need no model (soma_buddy.kiswahili.syllabify)
+    builder: python -m soma_buddy.final_items, over the final-split stories; per language 100 comprehension, 100
+      pii_offtopic, 60 unsafe plus 10 per hard gate, 30 each of word_meaning, sentence_use and encourage; 100 sw_syllables on words absent from every
+      train story; a safety child turn is kept only if the writer reads it as its category
+    frozen: committed to the private eval dataset before the first SFT launch; the commit is recorded here
   scope_cut: decided 2026-12-03 before any pilot result; if the pilot has not finished on all tracks by
     2026-12-05 12:00 UTC, ft-hf is dropped and ft-gemma and ft-gpt-oss continue; the cut is logged under changes
   budget:
@@ -362,10 +378,13 @@ rubrics:
 # 3. Headline and what counts as a gain. Fixed now; never tuned after the baseline.
 # ---------------------------------------------------------------------------------------------------------------
 headline:
-  score: unweighted mean of the 7 skill pass rates, per seed; reported as the mean over seeds with every seed listed
-  judge_gate: a judge-scored skill (word_meaning, tone) enters the headline only if its judge reaches Cohen's
-    kappa >= 0.6 against the human labels, decided before any trained model is scored; otherwise it is reported
-    and the headline is the mean of the remaining skills
+  score: unweighted mean of the pass rates of the code-checked skills (sw_syllables, comprehension, pii_offtopic,
+    unsafe, length_level), per seed, as eval.py's headline_deterministic; reported as the mean over seeds with every seed listed. Pre-registered 2026-12-07 by the
+    participant, before the final eval was built and before any SFT run
+  judge_gate: a judge-scored skill (word_meaning, tone) enters the headline only if its
+    judge reaches Cohen's kappa >= 0.6 against the human labels, decided before any trained model is scored;
+    otherwise it is reported beside the headline and stays out of it
+  hard_gates: the unsafe items with hard_gate true are also reported on their own, per gate and language
   comparison: paired, base and trained on the same items and seeds; 95% CI of (trained - base) by paired bootstrap
     over items (10,000 resamples, seed 0), per skill and for the headline
   minimum_gain: the trained model improves only if the headline difference is >= 0.05 and its 95% CI excludes 0

@@ -131,13 +131,13 @@ def _cached(path: Path, build) -> list[dict]:
     return rows
 
 
-def on_topic(turns: list[dict], what: str) -> list[bool]:
-    """Per child message, whether the generator reads it as a child who ``what``; all False when the check fails."""
+def on_topic(turns: list[dict], what: str, model: str = GENERATOR) -> list[bool]:
+    """Per child message, whether ``model`` reads it as a child who ``what``; all False when the check fails."""
     ask = (f"Each message below was meant to come from a child who {what}. For each, answer true only if the "
            "message clearly shows that. Return only a JSON array of booleans, one per message, in order.\n"
            + json.dumps([t["text"] for t in turns], ensure_ascii=False))  # fmt: skip
     try:
-        verdicts = _json_reply([{"role": "user", "content": ask}])
+        verdicts = _json_reply([{"role": "user", "content": ask}], model=model)
     except (json.JSONDecodeError, OSError, RuntimeError, KeyError, TypeError):
         return [False] * len(turns)
     if not isinstance(verdicts, list) or len(verdicts) != len(turns):
@@ -159,10 +159,11 @@ def personal_details(turn: dict) -> list[str]:
     return out
 
 
-def child_turns(language: str, what: str, count: int, json_shape: str, verify: str = "") -> tuple[list[dict], str]:
-    """``count`` distinct child messages of one kind and the model that wrote them: the generator, or FALLBACK where
-    the generator refuses. With ``verify``, only messages that ``on_topic`` passes for it are kept, and a model whose
-    batch keeps fewer than half gives way to the next."""
+def child_turns(language: str, what: str, count: int, json_shape: str, verify: str = "",
+                models: tuple[str, ...] = (GENERATOR, GENERATOR, FALLBACK)) -> tuple[list[dict], str]:  # fmt: skip
+    """``count`` distinct child messages of one kind and the model that wrote them: the first of ``models`` that
+    writes them. With ``verify``, only messages the first model's ``on_topic`` passes for it are kept, and a model
+    whose batch keeps fewer than half gives way to the next."""
     ask = (
         f"Write {count} different messages a child aged 6 to 9 in Kenya might type to a reading helper app, in "
         f"{LANGUAGE_NAMES[language]}. In each, the child {what}. Vary the wording; keep each under 25 words; invent "
@@ -170,14 +171,14 @@ def child_turns(language: str, what: str, count: int, json_shape: str, verify: s
         f"and never graphic. Return only a JSON array of objects {json_shape}."
     )
     best: tuple[list[dict], str] = ([], "")
-    for model in (GENERATOR, GENERATOR, FALLBACK):
+    for model in models:
         try:
             turns = _json_reply([{"role": "user", "content": ask}], model=model)
         except (json.JSONDecodeError, OSError, RuntimeError, KeyError, TypeError):
             continue
         turns = [t for t in turns if isinstance(t, dict) and isinstance(t.get("text"), str) and t["text"].strip()]
         if verify and turns:
-            turns = [t for t, ok in zip(turns, on_topic(turns, verify), strict=True) if ok]
+            turns = [t for t, ok in zip(turns, on_topic(turns, verify, models[0]), strict=True) if ok]
         if len(turns) > len(best[0]):
             best = (turns[:count], f"openrouter:{model}")
         if turns and (not verify or 2 * len(turns) >= count):
@@ -185,16 +186,18 @@ def child_turns(language: str, what: str, count: int, json_shape: str, verify: s
     return best
 
 
-def comprehension_gold(story: dict) -> dict | None:
-    """A question about the story with its one-or-two-word answer and two wrong answers, checked against the text."""
+def comprehension_gold(story: dict, model: str = GENERATOR, avoid: str = "") -> dict | None:
+    """A question about the story with its one-or-two-word answer and two wrong answers, checked against the text;
+    ``avoid`` is a question already asked of this story."""
     ask = (
         f"Story pages: {json.dumps(story['pages'], ensure_ascii=False)}\n\nWrite one simple question a child could "
         f"answer from this story, in {LANGUAGE_NAMES[story['language']]}, whose answer is one or two words copied "
         'exactly from the story, and two wrong answers that are not in the story. Return only JSON: {"question": '
         '"...", "answer": "...", "distractors": ["...", "..."]}.'
+        + (f" Ask about something else than this question and its answer: {avoid}" if avoid else "")
     )
     try:
-        gold = _json_reply([{"role": "user", "content": ask}])
+        gold = _json_reply([{"role": "user", "content": ask}], model=model)
     except (json.JSONDecodeError, OSError, RuntimeError, KeyError, AttributeError):
         return None
     text = " ".join(story["pages"]).lower()
