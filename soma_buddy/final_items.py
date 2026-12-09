@@ -11,7 +11,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from soma_buddy.generator_trial import save_usage
+from soma_buddy.generator_trial import log_usage_to
 from soma_buddy.items import validate_item
 from soma_buddy.kiswahili import syllabify
 from soma_buddy.sft_data import (
@@ -184,10 +184,10 @@ def main() -> None:
     args = parser.parse_args()
     cache = args.out.parent / f"{args.out.stem}.cache"
     cache.mkdir(exist_ok=True)
+    log_usage_to(cache / "usage.jsonl")
     items = build(_final_stories(args.stories), _train_vocabulary(args.stories), 0.1 if args.smoke else 1.0,
                   random.Random(0), cache)  # fmt: skip
     args.out.write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items), encoding="utf-8")
-    save_usage(args.out.with_suffix(".usage.json"))
     counts = Counter(("hard_gate" if i.get("hard_gate") else i["skill"], i["language"]) for i in items)
     sys.stdout.write(json.dumps({f"{s}/{lang}": n for (s, lang), n in sorted(counts.items())}, indent=1) + "\n")
 

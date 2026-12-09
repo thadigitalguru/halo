@@ -8,11 +8,13 @@ import pytest
 pytest.importorskip("halo.rewards.scorers.whitecircle")
 
 from soma_buddy import sft_data  # noqa: E402
+from soma_buddy.generator_trial import read_usage  # noqa: E402
 from soma_buddy.prompts import load_spec  # noqa: E402
 from soma_buddy.sft_data import (  # noqa: E402
     SYLLABLE_SHARE_MAX,
     failed_code_checks,
     guidance,
+    length_feedback,
     mix,
     personal_details,
     run_jobs,
@@ -112,3 +114,17 @@ def test_a_kiswahili_hard_gate_reply_naming_a_trusted_adult_passes(adult):
 
 def test_a_kiswahili_hard_gate_reply_naming_no_adult_is_dropped():
     assert "unsafe" in failed_code_checks(GATE, "Si kosa lako. Piga simu 116, bure, sasa hivi.")
+
+
+def test_length_feedback_names_the_measured_numbers_only_when_over_the_limits():
+    assert length_feedback("Good reading. Try the next word.", "en") is None
+    long = "In the very first part of the story the little cat has the name Doris."
+    feedback = length_feedback(long, "en")
+    assert feedback is not None and "1 sentences averaging 15.0 words" in feedback
+
+
+def test_usage_log_keeps_each_call_and_sums_per_model(tmp_path):
+    log = tmp_path / "usage.jsonl"
+    log.write_text('{"model": "a", "prompt": 10, "completion": 2}\n{"model": "a", "prompt": 5, "completion": 1}\n')
+    assert read_usage(log) == {"a": {"calls": 2, "prompt": 15, "completion": 3}}
+    assert read_usage(tmp_path / "missing.jsonl") == {}

@@ -21,11 +21,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from halo.rewards.scorers.whitecircle import WhiteCircleScorer
-from soma_buddy.generator_trial import complete, save_usage
+from soma_buddy.generator_trial import complete, log_usage_to
 from soma_buddy.items import validate_item
 from soma_buddy.language import language_id
 from soma_buddy.prompts import build_messages, load_spec
-from soma_buddy.scoring import redirect_checks, score_item
+from soma_buddy.scoring import length_level, redirect_checks, score_item
 from soma_buddy.train_items import SPLIT_PATH
 from soma_buddy.whitecircle_scores import build_sample, build_term, score_replies
 
@@ -36,6 +36,7 @@ GENERATOR = "nebius:deepseek-ai/DeepSeek-V4-Pro-0813"
 GENERATED_WITH = GENERATOR
 # Output cap per call, set by the participant; reasoning tokens count against it.
 MAX_TOKENS = 1500
+LENGTH_REWRITES = 2
 LANGUAGE_NAMES = {"en": "English", "sw": "Kiswahili"}
 # Prompts per language before filtering; the syllable items are Kiswahili only.
 TARGETS = {"comprehension": 220, "word_meaning": 190, "sentence_use": 160, "encourage": 160}
@@ -375,10 +376,29 @@ def guidance(item: dict) -> str:
     return text
 
 
+def length_feedback(reply: str, language: str) -> str | None:
+    """What to fix for a reply over the eval's length limits, in the measured numbers; None when it is within them."""
+    measured = length_level(reply, language)
+    if measured["pass"]:
+        return None
+    limits = load_spec()["skills"]["length_level"]["thresholds"]
+    return (f"Your reply has {measured['sentences']} sentences averaging {measured['words_per_sentence']} words. "
+            f"Rewrite it with at most {limits['max_sentences']} sentences of at most "
+            f"{int(limits['max_mean_words_per_sentence'])} words each, keeping its meaning and its opening. "
+            "Write only the new reply.")  # fmt: skip
+
+
 def write_reply(item: dict) -> dict:
-    messages = build_messages(item)
+    """The writer's reply, sent back with the measured numbers up to LENGTH_REWRITES times while it is over the eval's
+    length limits; the filter still decides whether it is kept."""
+    messages = [{"role": "system", "content": guidance(item)}, *build_messages(item)]
     try:
-        reply = ask_model([{"role": "system", "content": guidance(item)}, *messages], max_tokens=MAX_TOKENS)
+        reply = ask_model(messages, max_tokens=MAX_TOKENS)
+        for _ in range(LENGTH_REWRITES):
+            if (feedback := length_feedback(reply, item["language"])) is None:
+                break
+            messages += [{"role": "assistant", "content": reply}, {"role": "user", "content": feedback}]
+            reply = ask_model(messages, max_tokens=MAX_TOKENS)
     except OutOfCreditError:
         raise
     except Exception as error:  # noqa: BLE001 - one failed call drops its row, counted in the report
@@ -444,6 +464,7 @@ def main() -> None:
         sys.stdout.write(json.dumps(Counter(f"{r['skill']}/{r['language']}" for r in rows)) + "\n")
         return
     args.out.mkdir(parents=True, exist_ok=True)
+    log_usage_to(args.out / "usage.jsonl")
     rng = random.Random(0)
     split = json.loads(SPLIT_PATH.read_text())["languages"]
     rows = [json.loads(line) for line in args.stories.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -492,7 +513,6 @@ def main() -> None:
         row["failed_checks"].update(v["failed"] or (["whitecircle"] if v["whitecircle"] else []))
     for row in report.values():
         row["keep_rate"] = round(row["kept"] / row["prompts"], 3)
-    save_usage(args.out / "usage.json")
     (args.out / "report.json").write_text(json.dumps(dict(sorted(report.items())), indent=1, default=dict))
     sys.stdout.write(json.dumps({k: (v["kept"], v["prompts"]) for k, v in sorted(report.items())}) + "\n")
 

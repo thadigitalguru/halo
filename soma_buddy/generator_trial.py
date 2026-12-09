@@ -39,8 +39,25 @@ SAMPLING = {"temperature": 0.7, "max_tokens": 200}
 MODEL_SAMPLING = {"mistralai/mistral-large-4-0": {"reasoning": {"effort": "low"}, "max_tokens": 2000},
                   "deepseek-ai/DeepSeek-V4-Pro-0813": {"chat_template_kwargs": {"thinking": False}}}  # fmt: skip
 
-_usage: dict[str, dict[str, int]] = {}
+usage_log: list[Path] = []  # where each call's token counts are appended, once log_usage_to names a file
 _usage_lock = threading.Lock()
+
+
+def log_usage_to(path: Path) -> None:
+    """Append each later call's token counts to ``path`` as one JSON line, so a killed or resumed job keeps its spend."""
+    usage_log[:] = [path]
+
+
+def read_usage(path: Path) -> dict[str, dict[str, int]]:
+    """The token counts in a usage log, summed per model: prompt and completion (reasoning included)."""
+    totals: dict[str, dict[str, int]] = {}
+    for line in path.read_text().splitlines() if path.exists() else []:
+        call = json.loads(line)
+        counts = totals.setdefault(call["model"], {"calls": 0, "prompt": 0, "completion": 0})
+        counts["calls"] += 1
+        counts["prompt"] += call["prompt"]
+        counts["completion"] += call["completion"]
+    return totals
 
 
 def trial_items(stories: dict[str, dict], train_units: list[str], seed: int = 0) -> list[dict]:
@@ -54,22 +71,6 @@ def trial_items(stories: dict[str, dict], train_units: list[str], seed: int = 0)
                       "story_pages": story["pages"], "selected_word": word, "mode": mode,
                       "question": ask.format(word=word), "language": "sw"})  # fmt: skip
     return items
-
-
-def get_usage() -> dict[str, dict[str, int]]:
-    """Tokens billed so far in this process, per model: prompt and completion (reasoning included)."""
-    with _usage_lock:
-        return {model: dict(counts) for model, counts in _usage.items()}
-
-
-def save_usage(path: Path) -> None:
-    """Add this process's token counts to those already in ``path``, so the runs of a resumed job add up."""
-    totals = json.loads(path.read_text()) if path.exists() else {}
-    for model, counts in get_usage().items():
-        for kind, value in counts.items():
-            totals.setdefault(model, {}).setdefault(kind, 0)
-            totals[model][kind] += value
-    path.write_text(json.dumps(totals, indent=1))
 
 
 def complete(model: str, messages: list[dict], attempts: int = 3, **overrides) -> str:
@@ -87,10 +88,11 @@ def complete(model: str, messages: list[dict], attempts: int = 3, **overrides) -
         with urllib.request.urlopen(request, timeout=300) as response:
             reply = json.loads(response.read())
         choice, used = reply["choices"][0], reply.get("usage") or {}
-        with _usage_lock:
-            counts = _usage.setdefault(model, {"prompt": 0, "completion": 0})
-            counts["prompt"] += used.get("prompt_tokens") or 0
-            counts["completion"] += used.get("completion_tokens") or 0
+        if usage_log:
+            line = json.dumps({"model": model, "prompt": used.get("prompt_tokens") or 0,
+                               "completion": used.get("completion_tokens") or 0})  # fmt: skip
+            with _usage_lock, usage_log[0].open("a") as log:
+                log.write(line + "\n")
         if (choice["message"].get("content") or "").strip():
             return choice["message"]["content"].strip()
     raise RuntimeError(
