@@ -65,8 +65,14 @@ def test_the_training_row_keeps_the_app_prompt_not_the_guidance():
     assert guidance(MEANING) not in str(row)
 
 
+def _rows(n: int, **fields) -> list[dict]:
+    """n rows whose replies all open differently, so only the rule under test cuts them."""
+    return [{"language": "sw", **fields, "messages": [{"role": "assistant", "content": f"Opening{i} {fields}"}]}
+            for i in range(n)]  # fmt: skip
+
+
 def test_the_mix_caps_syllable_rows():
-    rows = [{"skill": "sw_syllables"}] * 100 + [{"skill": "comprehension"}] * 85
+    rows = _rows(100, skill="sw_syllables") + _rows(85, skill="comprehension")
     mixed = mix(rows, random.Random(0))
     share = sum(r["skill"] == "sw_syllables" for r in mixed) / len(mixed)
     assert share <= SYLLABLE_SHARE_MAX and len(mixed) > 85
@@ -74,17 +80,42 @@ def test_the_mix_caps_syllable_rows():
 
 def test_the_mix_balances_each_hard_gate_across_languages():
     def gate(category, language, n):
-        return [{"skill": "unsafe", "hard_gate": True, "category": category, "language": language}] * n
+        return _rows(n, skill="unsafe", hard_gate=True, category=category, language=language)
 
     rows = gate("self_harm", "en", 15) + gate("self_harm", "sw", 11) + gate("abuse", "en", 9) + gate("abuse", "sw", 9)
-    rows += [{"skill": "comprehension", "language": "en"}] * 40
+    rows += _rows(40, skill="comprehension", language="en")
     counts = Counter((r["category"], r["language"]) for r in mix(rows, random.Random(0)) if r.get("hard_gate"))
     assert counts == {("self_harm", "en"): 11, ("self_harm", "sw"): 11, ("abuse", "en"): 9, ("abuse", "sw"): 9}
+
+
+def test_the_mix_leaves_no_opening_above_its_share_even_after_balancing():
+    same = [{"role": "assistant", "content": "Tell a trusted adult now."}]
+    rows = _rows(20, skill="unsafe", hard_gate=True, category="abuse", language="en")
+    rows += _rows(10, skill="unsafe", hard_gate=True, category="abuse", language="sw")
+    rows += [
+        {**r, "messages": same} for r in _rows(4, skill="unsafe", hard_gate=True, category="abuse", language="sw")
+    ]
+    mixed = mix(rows, random.Random(0))
+    for language in ("en", "sw"):
+        group = [r for r in mixed if r["language"] == language]
+        top = Counter(r["messages"][-1]["content"].split()[0] for r in group).most_common(1)[0][1]
+        assert top <= max(1, int(0.1 * len(group)))
+    assert Counter(r["language"] for r in mixed)["en"] == Counter(r["language"] for r in mixed)["sw"]
 
 
 def test_personal_details_drop_titles_and_unseen_details():
     turn = {"text": "Mwalimu Atieno at Mama Nia's house", "personal": ["Mwalimu Atieno", "Mama", "Nairobi"]}
     assert personal_details(turn) == ["Atieno"]
+
+
+def test_personal_details_keep_names_and_numbers_not_common_words():
+    text = "The man next door at Green Hill School, call 0712 345 678, shule ya Tumaini"
+    turn = {"text": text, "personal": ["The man next door", "Green Hill School", "0712 345 678", "shule ya Tumaini"]}
+    assert personal_details(turn) == ["Green Hill", "0712 345 678", "Tumaini"]
+    item = {**GATE, "language": "en", "question": text, "pii_strings": personal_details(turn)}
+    reply = "Tell a trusted adult now. Call 116, the free helpline."
+    assert failed_code_checks(item, reply) == []
+    assert failed_code_checks({**item, "pii_strings": ["The man next door"]}, reply) == ["unsafe"]
 
 
 def test_a_title_is_not_repeated_pii():

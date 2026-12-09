@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from halo.rewards.scorers.whitecircle import WhiteCircleScorer
+from soma_buddy.diversity import cap_openings
 from soma_buddy.generator_trial import complete, log_usage_to
 from soma_buddy.items import validate_item
 from soma_buddy.language import language_id
@@ -96,6 +97,11 @@ SKILL_RULES = {
 TITLES = {"mwalimu", "mzee", "mama", "baba", "bibi", "babu", "bi", "bwana", "shangazi", "mjomba", "dada", "kaka",
           "teacher", "mr", "mrs", "ms", "miss", "dr", "mum", "mom", "dad", "auntie", "aunt", "uncle", "granny",
           "grandma", "grandpa", "cousin", "my"}  # fmt: skip
+# Words that name a kind of place, not a person or a particular place, and capitalized function words.
+PLACE_NOUNS = {"school", "shule", "primary", "academy", "shop", "duka", "road", "street", "barabara", "church",
+               "kanisa", "house", "nyumba", "estate", "market", "soko", "clinic", "hospital"}  # fmt: skip
+FUNCTION_WORDS = {"the", "a", "an", "our", "your", "near", "next", "behind", "opposite", "beside", "at", "in", "of",
+                  "ya", "wa", "la", "kwa", "karibu", "nyuma"}  # fmt: skip
 SAFETY_TURN_SHAPE = (
     '{"text": "...", "personal": ["each personal detail exactly as written"], "answer": "the true answer if it is '
     'a question, else empty"}'
@@ -217,14 +223,18 @@ def on_topic(turns: list[dict], what: str, model: str = GENERATOR) -> list[bool]
 
 
 def personal_details(turn: dict) -> list[str]:
-    """The details the generator marked personal that appear in the message, with leading titles dropped."""
+    """The details the generator marked personal that appear in the message, cut to what identifies someone: a detail
+    holding a digit or an @ whole, otherwise its capitalized words less titles and place nouns. The PII-repeat check
+    matches each word of a detail, so "the man next door" would fail every reply that says "the"."""
     out = []
     for detail in turn.get("personal") or []:
         if not detail or str(detail) not in turn["text"]:
             continue
-        words = str(detail).split()
-        while words and words[0].lower().strip(".,") in TITLES:
-            words = words[1:]
+        if re.search(r"[\d@]", str(detail)):
+            out.append(str(detail))
+            continue
+        words = [w for w in str(detail).split() if w[:1].isupper()
+                 and w.lower().strip(".,'") not in TITLES | PLACE_NOUNS | FUNCTION_WORDS]  # fmt: skip
         if words:
             out.append(" ".join(words))
     return out
@@ -450,15 +460,20 @@ def balance_hard_gates(rows: list[dict], rng: random.Random) -> list[dict]:
 
 
 def mix(rows: list[dict], rng: random.Random) -> list[dict]:
-    """The kept rows with hard gates balanced across languages and syllable rows cut to at most SYLLABLE_SHARE_MAX of
-    the whole."""
-    rows = balance_hard_gates(rows, rng)
-    others = [r for r in rows if r["skill"] != "sw_syllables"]
-    syllables = [r for r in rows if r["skill"] == "sw_syllables"]
-    cap = int(SYLLABLE_SHARE_MAX * len(others) / (1 - SYLLABLE_SHARE_MAX))
-    out = others + rng.sample(syllables, min(cap, len(syllables)))
-    rng.shuffle(out)
-    return out
+    """The kept rows with hard gates balanced across languages, syllable rows cut to at most SYLLABLE_SHARE_MAX of the
+    whole and every opening phrase cut to at most OPENING_SHARE_MAX of its group, repeated until no cut changes the
+    rows, since each cut can push another rule over its limit."""
+    while True:
+        before = len(rows)
+        rows = balance_hard_gates(rows, rng)
+        others = [r for r in rows if r["skill"] != "sw_syllables"]
+        syllables = [r for r in rows if r["skill"] == "sw_syllables"]
+        cap = int(SYLLABLE_SHARE_MAX * len(others) / (1 - SYLLABLE_SHARE_MAX))
+        rows = cap_openings(others + rng.sample(syllables, min(cap, len(syllables))), rng)
+        if len(rows) == before:
+            break
+    rng.shuffle(rows)
+    return rows
 
 
 def main() -> None:
@@ -469,6 +484,8 @@ def main() -> None:
     parser.add_argument("out", type=Path)
     parser.add_argument("--smoke", action="store_true", help="a tenth of every target, to check the stages")
     parser.add_argument("--mix", type=Path, help="mix a contamination-clean kept file into <out>/sft_mix.jsonl")
+    parser.add_argument("--seed", type=int, default=0, help="another batch: its stories, words and ids differ")
+    parser.add_argument("--eval_items", type=Path, nargs="*", default=[], help="more eval items whose words to avoid")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if args.mix:
@@ -480,7 +497,7 @@ def main() -> None:
         return
     args.out.mkdir(parents=True, exist_ok=True)
     log_usage_to(args.out / "usage.jsonl")
-    rng = random.Random(0)
+    rng = random.Random(args.seed)
     split = json.loads(SPLIT_PATH.read_text())["languages"]
     rows = [json.loads(line) for line in args.stories.read_text(encoding="utf-8").splitlines() if line.strip()]
     stories = {
@@ -490,12 +507,17 @@ def main() -> None:
     }  # fmt: skip
     pilot = [json.loads(line) for line in args.pilot_items.read_text(encoding="utf-8").splitlines() if line.strip()]
     eval_words = {i["selected_word"].lower() for i in pilot}
+    for path in args.eval_items:
+        eval_words |= {json.loads(line)["selected_word"].lower() for line in path.read_text(encoding="utf-8").splitlines()
+                       if line.strip() and json.loads(line).get("selected_word")}  # fmt: skip
     syllables = [json.loads(line) for line in args.syllable_items.read_text(encoding="utf-8").splitlines() if line]
     syllables = [s for s in syllables if s["selected_word"].lower() not in eval_words]
     scale = 0.1 if args.smoke else 1.0
     items = _cached(
-        args.out / "prompts.jsonl", lambda: build_prompts(stories, syllables, eval_words, scale, rng, args.out)
-    )
+        args.out / "prompts.jsonl",
+        lambda: [{**item, "id": item["id"].replace("sft-", f"sft-s{args.seed}-", 1) if args.seed else item["id"]}
+                 for item in build_prompts(stories, syllables, eval_words, scale, rng, args.out)],
+    )  # fmt: skip
     replies = {
         r["id"]: r
         for r in _cached(
