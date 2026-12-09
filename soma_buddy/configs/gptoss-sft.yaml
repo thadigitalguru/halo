@@ -1,0 +1,46 @@
+# Soma Buddy SFT on gpt-oss-20b: LoRA on the attention projections, one H200.
+# Rows carry reasoning_effort "low", the level the eval renders with, so training and eval share one render.
+# Launch: python scripts/training/sft.py soma_buddy/configs/gptoss-sft.yaml
+model_name_or_path: openai/gpt-oss-20b
+model_revision: 6cee5e81ee83917806bbde320786a8fb61efebee
+# Live, frozen sinks: the base model's loss on its own harmony reply is 0.155 with them and 7.07 without
+# (train-smoke/gptoss-diag, 2026-12-04), and vLLM serves the adapter with them. On Hopper only eager and
+# flex_attention carry live sinks, and neither takes packed rows for this family.
+reset_sinks: false
+attn_implementation: eager
+expert_parallel_size: 1
+model_init_kwargs:
+  output_router_logits: true
+  router_aux_loss_coef: 0.001      # the hub config ships 0.9, which would dominate the loss
+
+dataset:
+- ntimama2/soma-buddy-train:sft
+conversation_field: messages
+reasoning_effort_field: reasoning_effort
+test_size: 0.05
+assistant_message_template: "<|start|>assistant<|channel|>final<|message|>"
+# chat_template unset: the hub template, which the eval renders with
+
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj]
+
+packing: false
+max_length: 4096
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+num_train_epochs: 2.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+
+output_dir: /vol/runs/gptoss-sft
+save_strategy: epoch
+eval_strategy: epoch
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+remove_unused_columns: false

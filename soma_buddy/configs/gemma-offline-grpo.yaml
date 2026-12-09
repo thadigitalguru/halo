@@ -1,0 +1,43 @@
+# Soma Buddy pre-registered fallback for Gemma 4 26B-A4B when cross-container NCCL fails: offline GRPO on base-model
+# rollouts of train-split prompts, each group scored by soma_buddy.environment's reward. LoRA on attention, one H200,
+# continuing the shape of gemma-sft.yaml. The adapter-disabled base is the KL reference.
+# Launch: python scripts/training/grpo/offline.py soma_buddy/configs/gemma-offline-grpo.yaml
+model_name_or_path: google/gemma-4-26B-A4B-it
+model_revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52
+attn_implementation: sdpa          # Gemma 4's only viable backend (global_head_dim=512)
+moe_balancing: none                # Gemma 4 has no aux-loss or bias-update path
+expert_parallel_size: 1
+
+dataset:
+- ntimama2/soma-buddy-train:offline_grpo   # prompt, completions (8 per prompt), rewards
+test_size: 0.05
+
+loss_type: dapo
+initial_min_log_prob: -0.5
+
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj]
+
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+num_train_epochs: 1.0
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true              # a MoE runs reentrant checkpointing
+learning_rate: 2.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 10
+max_prompt_length: 2048
+max_completion_length: 512
+
+output_dir: /vol/runs/gemma-offline-grpo
+save_strategy: epoch
+eval_strategy: epoch
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none
+num_eval_examples: 4
