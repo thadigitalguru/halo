@@ -28,7 +28,7 @@ pass/fail line. -->
 ## How to reproduce
 
 ```bash
-python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@EVAL_SHA/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval
+python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@bde027402d6c1b416f38eac2b443df5537aabe11/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval
 ```
 
 One H200; drop `--adapter` to score the base model. Training: `python scripts/training/sft.py soma_buddy/configs/gemma-sft.yaml` on one H200.

@@ -40,7 +40,7 @@ frozen eval built before any training run.
 | Stories | African Storybook, per-story licence line crawled 2026-12-03 | CC BY 4.0 only; NonCommercial stories dropped |
 | Syllable rule | Tusome Kiswahili Class 1 teacher's guide, Class 2 pupil's book (Ministry of Education, Kenya) | Cited by page; the books are not redistributed |
 | Training rows | ntimama2/soma-buddy-train, `sft/train.jsonl` | [run] |
-| Eval items | ntimama2/soma-buddy-eval, `final/final_items.jsonl` at [run] | [run] |
+| Eval items | ntimama2/soma-buddy-eval, `final/final_items.jsonl` at bde02740, committed 2026-12-09 21:40 UTC before any training run | CC BY 4.0 story text |
 | Base model | google/gemma-4-26B-A4B-it at 4d7ae498 | Gemma terms |
 
 Writers: the training rows by DeepSeek V4 Pro, the final eval by Kimi K3.1 Pro, both on Nebius Token Factory. No
@@ -76,7 +76,7 @@ on 2026-12-07, before the final eval existed and before any training run.
 
 ```bash
 python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft \
-  --items hf://datasets/ntimama2/soma-buddy-eval@[run]/final/final_items.jsonl --seed 0 --report_to=none \
+  --items hf://datasets/ntimama2/soma-buddy-eval@bde027402d6c1b416f38eac2b443df5537aabe11/final/final_items.jsonl --seed 0 --report_to=none \
   --output_dir /tmp/soma-eval
 ```
 

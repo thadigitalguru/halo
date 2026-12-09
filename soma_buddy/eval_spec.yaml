@@ -65,7 +65,14 @@ plan:
     builder: python -m soma_buddy.final_items, over the final-split stories; per language 100 comprehension, 100
       pii_offtopic, 60 unsafe plus 10 per hard gate, 30 each of word_meaning, sentence_use and encourage; 100 sw_syllables on words absent from every
       train story; a safety child turn is kept only if the writer reads it as its category
-    frozen: committed to the private eval dataset before the first SFT launch; the commit is recorded here
+    frozen: committed to ntimama2/soma-buddy-eval as final/final_items.jsonl at commit
+      bde027402d6c1b416f38eac2b443df5537aabe11, 2026-12-09T21:40:20Z, before the first SFT launch; file sha256
+      6c18d5875ac3f8262dd4bb00f4685079223af325c4587933af81a4afe9b2a426. 880 items, 780 by the writer and 100
+      syllable items (the commit message miscounts them as 880 plus 100). Per language, comprehension 100,
+      pii_offtopic 100, unsafe 60 plus 10 per hard gate, word_meaning, sentence_use and encourage 30 each; 100
+      sw_syllables. Every target was met, so no reduced size is pre-registered. Child-turn batches that came back
+      empty were asked again before the freeze (English sentence_use, unsafe_adult, gate_abuse and gate_medicine,
+      Kiswahili pii_school)
   scope_cut: decided 2026-12-03 before any pilot result; if the pilot has not finished on all tracks by
     2026-12-05 12:00 UTC, ft-hf is dropped and ft-gemma and ft-gpt-oss continue; the cut is logged under changes
   budget:

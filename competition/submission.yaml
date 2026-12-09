@@ -54,7 +54,7 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@EVAL_SHA/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"       # ONE command that reproduces your result
+  command: "python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@bde027402d6c1b416f38eac2b443df5537aabe11/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"       # ONE command that reproduces your result
   config: "soma_buddy/configs/gemma-sft.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
@@ -109,7 +109,7 @@ finetune:
   dataset: "ntimama2/soma-buddy-train"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "soma_buddy/sft_data.py"      # path of the code that generated it
   generated_with: ["nebius: deepseek-ai/DeepSeek-V4-Pro-0813"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@EVAL_SHA/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: "python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@bde027402d6c1b416f38eac2b443df5537aabe11/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "ntimama2/soma-buddy-eval"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
