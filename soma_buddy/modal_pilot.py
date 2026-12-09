@@ -160,11 +160,14 @@ def _wait_healthy(server: subprocess.Popen, timeout_s: int) -> None:
     raise TimeoutError(f"vllm serve did not report healthy within {timeout_s}s")
 
 
-def _run_eval(model: dict, items_path: Path, out: Path, seed: int, backend: str, temperature: float) -> dict:
+def _run_eval(
+    model: dict, items_path: Path, out: Path, seed: int, backend: str, temperature: float, adapter: str | None = None
+) -> dict:
     command = [
         "python", "-m", "soma_buddy.eval", "--model", model["id"], "--revision", model["revision"],
         "--items", str(items_path), "--seed", str(seed), "--temperature", str(temperature), "--report_to=none",
         "--output_dir", str(out), "--backend", backend, "--endpoint", f"http://localhost:{PORT}/v1",
+        *(["--adapter", adapter] if adapter else []),
     ]  # fmt: skip
     with (out / "eval.log").open("w") as log:
         subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
@@ -243,8 +246,8 @@ def generate_transformers(run: dict, track: str, items: str, settings: list[list
                      "backend": "transformers", "settings": settings}, TRAINING_REF, body)  # fmt: skip
 
 
-def _items(revision: str, limit: int) -> str:
-    path = hf_hub_download(SPEC["data"]["repo"], SPEC["data"]["pilot_file"], repo_type="dataset", revision=revision,
+def _items(revision: str, limit: int, file: str = SPEC["data"]["pilot_file"]) -> str:
+    path = hf_hub_download(SPEC["data"]["repo"], file, repo_type="dataset", revision=revision,
                            token=_hf_token())  # fmt: skip
     lines = Path(path).read_text().splitlines(keepends=True)
     return "".join(lines[:limit] if limit else lines)

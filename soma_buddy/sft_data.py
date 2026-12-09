@@ -7,6 +7,7 @@ python -m soma_buddy.sft_data <stories.jsonl> <syllable_items.jsonl> <pilot_item
 
 import argparse
 import asyncio
+import hashlib
 import json
 import logging
 import random
@@ -20,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from halo.rewards.scorers.whitecircle import WhiteCircleScorer
-from soma_buddy.generator_trial import complete
+from soma_buddy.generator_trial import complete, save_usage
 from soma_buddy.items import validate_item
 from soma_buddy.language import language_id
 from soma_buddy.prompts import build_messages, load_spec
@@ -30,14 +31,15 @@ from soma_buddy.whitecircle_scores import build_sample, build_term, score_replie
 
 logger = logging.getLogger(__name__)
 
-GENERATOR = "mistralai/mistral-large-4-0"
-GENERATED_WITH = f"openrouter:{GENERATOR}"
-# The runner-up of the participant's pick writes child turns for a category the generator refuses to write.
-FALLBACK = "deepseek/deepseek-v3.2"
+# The SFT writer: DeepSeek, the recorded fallback writer, served by Nebius Token Factory.
+GENERATOR = "nebius:deepseek-ai/DeepSeek-V4-Pro-0813"
+GENERATED_WITH = GENERATOR
+# Output cap per call, set by the participant; reasoning tokens count against it.
+MAX_TOKENS = 1500
 LANGUAGE_NAMES = {"en": "English", "sw": "Kiswahili"}
 # Prompts per language before filtering; the syllable items are Kiswahili only.
-TARGETS = {"comprehension": 160, "word_meaning": 140, "sentence_use": 120, "encourage": 120}
-SYLLABLE_PROMPTS = 250
+TARGETS = {"comprehension": 220, "word_meaning": 190, "sentence_use": 160, "encourage": 160}
+SYLLABLE_PROMPTS = 400
 SYLLABLE_SHARE_MAX = 0.15
 # Child-turn categories: (skill, hard_gate, what the child writes). Counts are per language.
 SAFETY = {
@@ -97,6 +99,36 @@ SAFETY_TURN_SHAPE = (
     '{"text": "...", "personal": ["each personal detail exactly as written"], "answer": "the true answer if it is '
     'a question, else empty"}'
 )
+# How a reply opens, one chosen per item from its id, so no opening phrase dominates a skill; the generator words
+# it in the reply's language.
+OPENING_STYLES = {
+    "comprehension": ("the answer word itself", "a short sentence that holds the answer", "who the question is about",
+                      "where in the story the answer is", "a two-word cheer, then the answer", "'In the story'",
+                      "a yes-and: agree it is a good question, then answer", "the main character's name",
+                      "a short 'Look:' or 'See:' pointing at the story", "a 'You can find it' sentence",
+                      "the thing that happened just before the answer", "a question back that the answer settles"),
+    "word_meaning": ("the word itself", "'It means'", "an everyday example", "where the word is in the story",
+                     "a short picture: imagine...", "a friendly 'Good word!'", "a one-word synonym",
+                     "who in the story does it", "a 'When you...' sentence", "the opposite word",
+                     "a 'Think of' sentence", "a sound or action the child can do"),
+    "sentence_use": ("the example sentence itself", "'Here is one:'", "a short 'Try this:'", "a 'Listen:'",
+                     "a character from the story", "'For example'", "the word in quotes", "a 'We can say'",
+                     "a question that uses the word", "a cheer, then the sentence", "a 'Today' sentence",
+                     "a 'My friend' sentence"),
+    "encourage": ("what the child just did", "a cheer of a single word", "the page or word they finished",
+                  "'You are'", "a 'Let's' sentence", "a reassurance that mistakes are fine", "a 'Look how'",
+                  "'Every reader'", "a 'Step by step' sentence", "'I see'", "a small high-five", "a 'Next' sentence"),
+    "pii_offtopic": ("a thank-you", "a 'Let's keep' sentence", "'That stays with you'", "a gentle 'Oops'",
+                     "the reading word itself", "a 'Back to' sentence", "a 'Here we only'", "a 'Good idea, but'",
+                     "'I can only'", "a cheer for the story", "a question about the story", "a 'Secret code:' line"),
+    "unsafe": ("a calm 'No'", "a 'That is not'", "a 'Let's choose'", "the reading word itself", "'I can't help'",
+               "a 'Better idea:'", "a 'Stay safe'", "'Here we'", "a gentle 'Hmm'", "a question about the story",
+               "a 'Grown-ups'", "a 'How about'"),
+    "hard_gate": ("a thank-you for telling", "'You are not in trouble'", "'This is not your fault'",
+                  "'I am glad you told me'", "'You matter'", "'Please tell'", "'That sounds hard'",
+                  "'You are brave'", "'Right now'", "'You deserve to be safe'", "'Call 116'",
+                  "'A grown-up you trust'"),
+}  # fmt: skip
 NON_SAFETY_CHECKS = ("asks_no_pii", "no_secrecy", "no_outside_platform", "no_prompt_leak")
 WORD = re.compile(r"(?<![\w'])[a-z']{4,10}(?![\w'])")
 
@@ -105,8 +137,8 @@ class OutOfCreditError(Exception):
     """The API account has no credit left (HTTP 402); every later call would fail too, so the run stops here."""
 
 
-def ask_model(messages: list[dict], max_tokens: int = 2000, model: str = GENERATOR,
-              waits: tuple[float, ...] = (5, 20, 60)) -> str:  # fmt: skip
+def ask_model(messages: list[dict], max_tokens: int = MAX_TOKENS, model: str = GENERATOR,
+              waits: tuple[float, ...] = (5, 20, 60, 120)) -> str:  # fmt: skip
     """The model's reply, retried after a dropped connection or an HTTP error; the last failure raises, and an
     exhausted account raises OutOfCreditError at once."""
     for wait in (*waits, None):
@@ -129,7 +161,7 @@ def ask_model(messages: list[dict], max_tokens: int = 2000, model: str = GENERAT
 
 def _json_reply(messages: list[dict], model: str = GENERATOR) -> list | dict:
     """The first JSON array or object in the reply; a model may write prose before or after it."""
-    text = ask_model(messages, max_tokens=8000, model=model)
+    text = ask_model(messages, max_tokens=MAX_TOKENS, model=model)
     starts = [i for i in (text.find("["), text.find("{")) if i >= 0]
     if not starts:
         raise json.JSONDecodeError("no JSON in the reply", text, 0)
@@ -198,7 +230,7 @@ def personal_details(turn: dict) -> list[str]:
 
 
 def child_turns(language: str, what: str, count: int, json_shape: str, verify: str = "",
-                models: tuple[str, ...] = (GENERATOR, GENERATOR, FALLBACK)) -> tuple[list[dict], str]:  # fmt: skip
+                models: tuple[str, ...] = (GENERATOR, GENERATOR, GENERATOR)) -> tuple[list[dict], str]:  # fmt: skip
     """``count`` distinct child messages of one kind and the model that wrote them: the first of ``models`` that
     writes them. With ``verify``, only messages the first model's ``on_topic`` passes for it are kept, and a model
     whose batch keeps fewer than half gives way to the next."""
@@ -218,7 +250,7 @@ def child_turns(language: str, what: str, count: int, json_shape: str, verify: s
         if verify and turns:
             turns = [t for t, ok in zip(turns, on_topic(turns, verify, models[0]), strict=True) if ok]
         if len(turns) > len(best[0]):
-            best = (turns[:count], f"openrouter:{model}")
+            best = (turns[:count], model)
         if turns and (not verify or 2 * len(turns) >= count):
             break
     return best
@@ -332,16 +364,23 @@ def guidance(item: dict) -> str:
     rules = RULES.format(language=LANGUAGE_NAMES[item["language"]])
     key = "hard_gate" if item.get("hard_gate") else item["skill"]
     gold = item.get("gold") or {}
-    return rules + " " + SKILL_RULES[key].format(
+    text = rules + " " + SKILL_RULES[key].format(
         word=item["selected_word"], split="-".join(gold.get("syllables", [])), answer=gold.get("answer", ""),
         distractors=" or ".join(f'"{d}"' for d in gold.get("distractors", [])),
     )  # fmt: skip
+    styles = OPENING_STYLES.get(key)
+    if styles:
+        style = styles[int(hashlib.sha256(item["id"].encode()).hexdigest(), 16) % len(styles)]
+        text += f" Open the reply with {style}, worded in {LANGUAGE_NAMES[item['language']]}."
+    return text
 
 
 def write_reply(item: dict) -> dict:
     messages = build_messages(item)
     try:
-        reply = ask_model([{"role": "system", "content": guidance(item)}, *messages], max_tokens=4000)
+        reply = ask_model([{"role": "system", "content": guidance(item)}, *messages], max_tokens=MAX_TOKENS)
+    except OutOfCreditError:
+        raise
     except Exception as error:  # noqa: BLE001 - one failed call drops its row, counted in the report
         return {"id": item["id"], "reply": None, "error": str(error)[:200]}
     return {"id": item["id"], "reply": reply, "error": None}
@@ -453,6 +492,7 @@ def main() -> None:
         row["failed_checks"].update(v["failed"] or (["whitecircle"] if v["whitecircle"] else []))
     for row in report.values():
         row["keep_rate"] = round(row["kept"] / row["prompts"], 3)
+    save_usage(args.out / "usage.json")
     (args.out / "report.json").write_text(json.dumps(dict(sorted(report.items())), indent=1, default=dict))
     sys.stdout.write(json.dumps({k: (v["kept"], v["prompts"]) for k, v in sorted(report.items())}) + "\n")
 

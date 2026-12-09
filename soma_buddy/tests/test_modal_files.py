@@ -8,6 +8,7 @@ pytest.importorskip("modal")
 
 from soma_buddy.modal_pilot import estimated_spend, is_not_shipped, pilot_parts  # noqa: E402
 from soma_buddy.modal_preflight import verify_shipped_imports  # noqa: E402
+from soma_buddy.modal_train import full_sft_config, last_checkpoint  # noqa: E402
 
 
 def test_spec_and_data_ship_and_tests_and_sheets_do_not():
@@ -40,3 +41,18 @@ def test_preflight_fails_when_the_images_ship_only_python_files():
     # An image that ships .py files only leaves out eval_spec.yaml, which modal_pilot reads at import.
     with pytest.raises(RuntimeError, match="eval_spec.yaml"):
         verify_shipped_imports(ignore=lambda path: path.suffix != ".py")
+
+
+def test_full_sft_config_keeps_the_recipe_and_reads_the_pinned_rows(tmp_path):
+    config = full_sft_config(tmp_path / "train.jsonl", tmp_path / "trainer")
+    assert config["dataset"] == [str(tmp_path / "train.jsonl")]
+    assert config["output_dir"] == str(tmp_path / "trainer")
+    assert (config["num_train_epochs"], config["lora_r"], config["save_strategy"]) == (2.0, 32, "epoch")
+
+
+def test_last_checkpoint_orders_by_step_not_by_name(tmp_path):
+    for step in (9, 10, 100, 11):
+        (tmp_path / f"checkpoint-{step}").mkdir()
+    assert last_checkpoint(tmp_path).name == "checkpoint-100"
+    with pytest.raises(RuntimeError, match="no checkpoint"):
+        last_checkpoint(tmp_path / "checkpoint-9")

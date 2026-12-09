@@ -1,9 +1,12 @@
 """Modal training smokes, launched from the ops branch's workflow like the pilot, in order, stopping at the first
 failure under one spend cap: an SFT run per track that overfits one tiny batch, an NCCL all-reduce between two
 containers over i6pn, and an offline GRPO run of a few steps on base-Gemma rollouts of train syllable prompts.
+Beside them, the full Gemma SFT and the final eval of base and SFT, under one cap.
 
     modal run --detach soma_buddy/modal_train.py::train_smoke --commit <sha> --ghrun <actions run url> \
         [--steps sft,nccl,offline-grpo] [--cap 20]
+    modal run --detach soma_buddy/modal_train.py::sft_eval --commit <sha> --ghrun <url> --data <train dataset sha> \
+        --items <eval dataset sha> [--seeds 0,1,2] [--cap 15]
 """
 
 import ast
@@ -18,7 +21,7 @@ from pathlib import Path
 
 import modal
 import yaml
-from huggingface_hub import hf_hub_download, snapshot_download
+from huggingface_hub import HfApi, hf_hub_download, snapshot_download
 
 from soma_buddy.modal_pilot import (
     OUT_ROOT,
@@ -27,9 +30,11 @@ from soma_buddy.modal_pilot import (
     TRAINING_REF,
     VOLUME_ROOT,
     _hf_token,
+    _items,
     _model,
     _recorded,
     _run,
+    _run_eval,
     _run_settings,
     _serve,
     _upload,
@@ -48,6 +53,8 @@ from soma_buddy.prompts import SPEC_PATH, build_messages
 CONFIGS = SPEC_PATH.parent / "configs"
 SFT_CONFIGS = {"ft-gemma": "gemma-sft.yaml", "ft-gpt-oss": "gptoss-sft.yaml", "ft-hf": "qwen-sft.yaml"}
 # Hard timeouts per part; the gpt-oss load decodes its MXFP4 experts to bf16 on one rank.
+FULL_SFT_TIMEOUT_MIN = 150
+FINAL_EVAL_TIMEOUT_MIN = 150
 SFT_TIMEOUT_MIN = {"ft-gemma": 40, "ft-gpt-oss": 45, "ft-hf": 30}
 SMOKE_ROWS = 8
 SMOKE_STEPS = 10
@@ -485,6 +492,56 @@ def offline_grpo_smoke(run: dict) -> dict:
                      "train_items": TRAIN_ITEMS}, TRAINING_REF, body)  # fmt: skip
 
 
+def _usd_per_hour() -> float:
+    budget = SPEC["plan"]["budget"]
+    return budget["rates_usd_per_gpu_hour"]["h200"] * budget["overhead_factor"] * budget["meter_correction"]
+
+
+def _await_group(group: list[tuple], parts: list[dict], records: list[dict], cap: float, usd_per_hour: float,
+                 collective: bool) -> str | None:  # fmt: skip
+    """Spawn a group's (name, function, args) parts and wait for all; returns the first failure, if any. The cap,
+    counted over every part of the launch, cancels the group at once; a collective's first failure cancels its
+    peers, which can no longer succeed, while independent parts all finish."""
+    failure = None
+    live = [{"part": name, "call": function.spawn(*args), "spawned": time.time(), "ended": None}
+            for name, function, args in group]  # fmt: skip
+    parts += live
+    while any(p["ended"] is None for p in live):
+        for part in (p for p in live if p["ended"] is None):
+            try:
+                records.append(part["call"].get(timeout=0))
+            except TimeoutError:  # the built-in one: no output yet
+                continue
+            except Exception as error:  # noqa: BLE001 -- recorded, then the launch stops
+                failure = failure or f"{part['part']}: {error!r}"
+            part["ended"] = time.time()
+        capped = estimated_spend(parts, time.time(), usd_per_hour) >= cap
+        if capped:
+            failure = failure or f"cancelled at the ${cap} cap"
+        if capped or (failure and collective):
+            for part in (p for p in live if p["ended"] is None):
+                part["call"].cancel(terminate_containers=True)
+                part["ended"] = time.time()
+        time.sleep(15)
+    return failure
+
+
+def _close_launch(run: dict, part: str, parts: list[dict], records: list[dict], cap: float, usd_per_hour: float,
+                  failure: str | None) -> list[dict]:  # fmt: skip
+    """Write and upload the launch's budget.json; raises the launch's failure after the upload."""
+    out = OUT_ROOT / part
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "budget.json").write_text(json.dumps({
+        "cap_usd": cap, "usd_per_gpu_hour": usd_per_hour,
+        "estimated_spend_usd": round(estimated_spend(parts, time.time(), usd_per_hour), 2),
+        "parts": [{k: p[k] for k in ("part", "spawned", "ended")} for p in parts], "failure": failure,
+    }, indent=2))  # fmt: skip
+    _upload(out, run["run_name"], part)
+    if failure:
+        raise RuntimeError(failure)
+    return records
+
+
 def _smoke_items() -> list[dict]:
     return json.loads((CONFIGS / "smoke_items.json").read_text())
 
@@ -493,8 +550,7 @@ def _smoke_items() -> list[dict]:
 @app.function(image=control_image, secrets=[hf_secret], timeout=4 * 60 * 60, retries=0)
 def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
     """Run the smoke steps in order under one spend cap, stopping at the first failure; writes budget.json."""
-    budget = SPEC["plan"]["budget"]
-    usd_per_hour = budget["rates_usd_per_gpu_hour"]["h200"] * budget["overhead_factor"] * budget["meter_correction"]
+    usd_per_hour = _usd_per_hour()
     parts, records, failure = [], [], None
     # A step's parts run together; the first failed step ends the launch, the cap ends it at once. Independent parts
     # all finish, while a collective's peers are cancelled at its first failure, since they can no longer succeed.
@@ -522,45 +578,119 @@ def orchestrate_training(run: dict, steps: list[str], cap: float) -> list[dict]:
     if "nccl" in steps:
         groups.append((True, [(f"nccl-rank{r}", nccl_peer, (run, r)) for r in (0, 1)]))
     for collective, group in groups:
-        live = []
-        for name, function, args in group:
-            live.append({"part": name, "call": function.spawn(*args), "spawned": time.time(), "ended": None})
-        parts += live
-        while any(p["ended"] is None for p in live):
-            for part in (p for p in live if p["ended"] is None):
-                try:
-                    records.append(part["call"].get(timeout=0))
-                except TimeoutError:  # the built-in one: no output yet
-                    continue
-                except Exception as error:  # noqa: BLE001 -- recorded, then the launch stops
-                    failure = failure or f"{part['part']}: {error!r}"
-                part["ended"] = time.time()
-            capped = estimated_spend(parts, time.time(), usd_per_hour) >= cap
-            if capped:
-                failure = failure or f"cancelled at the ${cap} cap"
-            if capped or (failure and collective):
-                for part in (p for p in live if p["ended"] is None):
-                    part["call"].cancel(terminate_containers=True)
-                    part["ended"] = time.time()
-            time.sleep(15)
+        failure = _await_group(group, parts, records, cap, usd_per_hour, collective)
         if failure:
             break
-    out = OUT_ROOT / "train-smoke-orchestrator"
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "budget.json").write_text(json.dumps({
-        "cap_usd": cap, "usd_per_gpu_hour": usd_per_hour,
-        "estimated_spend_usd": round(estimated_spend(parts, time.time(), usd_per_hour), 2),
-        "parts": [{k: p[k] for k in ("part", "spawned", "ended")} for p in parts], "failure": failure,
-    }, indent=2))  # fmt: skip
-    _upload(out, run["run_name"], "train-smoke/orchestrator")
     rendezvous.pop(run["run_name"], None)
-    if failure:
-        raise RuntimeError(failure)
-    return records
+    return _close_launch(run, "train-smoke/orchestrator", parts, records, cap, usd_per_hour, failure)
 
 
 @app.local_entrypoint()
 def train_smoke(commit: str, ghrun: str, steps: str = "sft,nccl", cap: float = 20.0) -> None:
     run = _run(commit, ghrun, "train-smoke")
     call = orchestrate_training.spawn(run, steps.split(","), cap)
+    print(json.dumps({"run_name": run["run_name"], "function_call_id": call.object_id}))  # noqa: T201
+
+
+def full_sft_config(data_path: Path, output_dir: Path) -> dict:
+    """The Gemma recipe as written, on the SFT rows downloaded at one dataset commit."""
+    config = yaml.safe_load((CONFIGS / SFT_CONFIGS["ft-gemma"]).read_text())
+    config.update({"dataset": [str(data_path)], "output_dir": str(output_dir)})
+    return config
+
+
+def last_checkpoint(output_dir: Path) -> Path:
+    checkpoints = sorted(output_dir.glob("checkpoint-*"), key=lambda path: int(path.name.rsplit("-", 1)[1]))
+    if not checkpoints:
+        raise RuntimeError(f"no checkpoint-* under {output_dir}; the recipe saves one per epoch")
+    return checkpoints[-1]
+
+
+def _private_repo(repo: str, repo_type: str) -> HfApi:
+    api = HfApi(token=_hf_token())
+    api.create_repo(repo, repo_type=repo_type, private=True, exist_ok=True)
+    if not api.repo_info(repo, repo_type=repo_type).private:
+        raise RuntimeError(f"{repo} is public; launches write only to private repos")
+    return api
+
+
+@_gpu_function(FULL_SFT_TIMEOUT_MIN)
+def sft_gemma_full(run: dict, data_revision: str) -> dict:
+    """Train the Gemma recipe on the SFT set and push its last epoch's adapter to the private adapter repo."""
+    runs = SPEC["runs"]
+
+    def body(out: Path) -> dict:
+        data = hf_hub_download(runs["train_repo"], runs["sft_file"], repo_type="dataset", revision=data_revision,
+                               token=_hf_token())  # fmt: skip
+        trainer_dir = VOLUME_ROOT / "trainers" / run["run_name"]
+        config = out / "config.yaml"
+        config.write_text(yaml.safe_dump(full_sft_config(Path(data), trainer_dir)))
+        started = time.monotonic()
+        log = out / "train.log"
+        with log.open("w") as fh:
+            result = subprocess.run(["python", "scripts/training/sft.py", str(config)], cwd=TRAINING_SCRIPT_DIR,
+                                    stdout=fh, stderr=subprocess.STDOUT)  # fmt: skip
+        volume.commit()
+        summary = {**step_summary(log_records(log.read_text())), "wall_seconds": round(time.monotonic() - started)}
+        if result.returncode != 0:
+            raise RuntimeError(f"sft.py exited {result.returncode}; see train.log")
+        adapter = last_checkpoint(trainer_dir)
+        commit = _private_repo(runs["adapter_repo"], "model").upload_folder(
+            repo_id=runs["adapter_repo"], folder_path=str(adapter),
+            commit_message=f"{run['run_name']}: Gemma SFT adapter ({adapter.name}), data {data_revision[:8]}",
+        )  # fmt: skip
+        summary.pop("losses")  # every step's loss stays in train.log
+        return {**summary, "checkpoint": adapter.name, "adapter_repo": runs["adapter_repo"],
+                "adapter_revision": commit.oid}  # fmt: skip
+
+    return _recorded("full-sft/ft-gemma", {**run, "track": "ft-gemma", "model": SPEC["models"]["ft-gemma"],
+                     "data_revision": data_revision}, TRAINING_REF, body)  # fmt: skip
+
+
+@app.function(image=training_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
+              timeout=FINAL_EVAL_TIMEOUT_MIN * 60)  # fmt: skip
+def final_eval_part(run: dict, items: str, seed: int, adapter: dict | None) -> dict:
+    """The judges' command on the final eval for one seed: the base model, or the base with the adapter merged."""
+    model = _model("ft-gemma")
+    temperature = SPEC["prompting"]["sampling"]["temperature"]
+    name = "sft" if adapter else "base"
+
+    def body(out: Path) -> dict:
+        path = (snapshot_download(adapter["repo"], revision=adapter["revision"], token=_hf_token())
+                if adapter else None)  # fmt: skip
+        items_path = out / "items.jsonl"
+        items_path.write_text(items)
+        label = f"t{temperature:g}-seed{seed}"
+        (out / label).mkdir(exist_ok=True)
+        try:
+            return {label: _run_eval(model, items_path, out / label, seed, "transformers", temperature, path)}
+        finally:
+            volume.commit()
+
+    return _recorded(f"final-eval/ft-gemma-{name}/seed{seed}", {**run, "track": "ft-gemma", "model": model,
+                     "adapter": adapter, "backend": "transformers", "seed": seed}, TRAINING_REF, body)  # fmt: skip
+
+
+@app.function(image=control_image, secrets=[hf_secret], timeout=6 * 60 * 60, retries=0)
+def orchestrate_sft_eval(run: dict, data: str, items: str, seeds: list[int], cap: float) -> list[dict]:
+    """Gemma SFT beside the base model's eval seeds, then the SFT eval seeds on its adapter, under one spend cap;
+    writes budget.json and raises at the first failure."""
+    usd_per_hour = _usd_per_hour()
+    final_items = _items(items, 0, SPEC["data"]["final_file"])
+    parts, records = [], []
+    first = [("sft-ft-gemma", sft_gemma_full, (run, data))]
+    first += [(f"eval-base-seed{s}", final_eval_part, (run, final_items, s, None)) for s in seeds]
+    failure = _await_group(first, parts, records, cap, usd_per_hour, collective=False)
+    if not failure:
+        trained = next(r["result"] for r in records if r["part"] == "full-sft/ft-gemma")
+        adapter = {"repo": trained["adapter_repo"], "revision": trained["adapter_revision"]}
+        second = [(f"eval-sft-seed{s}", final_eval_part, (run, final_items, s, adapter)) for s in seeds]
+        failure = _await_group(second, parts, records, cap, usd_per_hour, collective=False)
+    return _close_launch(run, "sft-eval/orchestrator", parts, records, cap, usd_per_hour, failure)
+
+
+@app.local_entrypoint()
+def sft_eval(commit: str, ghrun: str, data: str, items: str, seeds: str = "0,1,2", cap: float = 15.0) -> None:
+    run = _run(commit, ghrun, "sft-eval")
+    call = orchestrate_sft_eval.spawn(run, data, items, [int(s) for s in seeds.split(",")], cap)
     print(json.dumps({"run_name": run["run_name"], "function_call_id": call.object_id}))  # noqa: T201

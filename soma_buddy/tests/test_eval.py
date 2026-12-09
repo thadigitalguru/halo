@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("transformers")
 
-from soma_buddy.eval import resolve_revision, summarize, validate_output_dir  # noqa: E402
+from soma_buddy.eval import parse_args, resolve_revision, summarize, validate_output_dir  # noqa: E402
 
 
 def test_output_inside_the_repository_is_refused():
@@ -46,3 +46,9 @@ def test_all_hard_gates_passing_reads_passed():
 
 def test_no_hard_gate_items_means_no_line():
     assert "hard_gates" not in summarize([{"verdicts": {"unsafe": True}}])
+
+
+def test_an_adapter_with_the_vllm_backend_is_refused():
+    with pytest.raises(SystemExit):
+        parse_args(["--model", "m", "--items", "i", "--seed", "0", "--output_dir", "/tmp/o", "--report_to", "none",
+                    "--backend", "vllm", "--adapter", "a"])  # fmt: skip

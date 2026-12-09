@@ -25,6 +25,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", required=True, help="Hub id or local path")
     parser.add_argument("--revision", default=None, help="defaults to the revision eval_spec.yaml pins for --model")
+    parser.add_argument("--adapter", default=None, help="Hub id or path of a PEFT adapter merged into --model")
     parser.add_argument("--items", required=True, type=Path, help="items jsonl")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--output_dir", required=True, type=Path)
@@ -41,7 +42,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     stage = parser.add_mutually_exclusive_group()
     stage.add_argument("--generate_only", action="store_true")
     stage.add_argument("--score_only", action="store_true", help="re-score generations.jsonl in --output_dir")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.adapter and args.backend != "transformers":
+        parser.error("--adapter merges into the transformers backend only; serve a merged model for --backend vllm")
+    return args
 
 
 def resolve_revision(model: str, revision: str | None) -> str | None:
@@ -66,7 +70,7 @@ def generate(args: argparse.Namespace, items: list[dict], revision: str | None) 
     temperature = load_spec()["prompting"]["sampling"]["temperature"] if args.temperature is None else args.temperature
     prompts = [render_prompt(tokenizer, item, family) for item in items]
     if args.backend == "transformers":
-        backend = TransformersBackend(args.model, revision, args.batch_size)
+        backend = TransformersBackend(args.model, revision, args.batch_size, args.adapter)
     else:
         backend = CompletionsBackend(args.endpoint, args.model, args.concurrency)
     raws = backend.generate(tokenizer, prompts, family["stop"], family["max_tokens"], temperature, args.seed)
@@ -76,6 +80,7 @@ def generate(args: argparse.Namespace, items: list[dict], revision: str | None) 
             "item_id": item["id"],
             "kind": item["skill"],
             "model": args.model,
+            "adapter": args.adapter,
             "revision": revision,
             "model_type": model_type,
             "backend": args.backend,

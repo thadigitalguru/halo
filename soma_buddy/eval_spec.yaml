@@ -29,11 +29,18 @@ plan:
     are sw_syllables and comprehension. After RL, SFT and RL are compared on the held-out hard-gate items with the
     code checks; SFT ships if RL passes any hard-gate item on fewer of the 3 seeds than SFT does
   sft_data:
-    generator: openrouter:mistralai/mistral-large-4-0, the participant's pick on the blind sheet (6 of 10 prompts;
-      the trial key is in the private sources dataset). It writes every tutor reply, every comprehension gold and
-      most child turns
-    fallback: openrouter:deepseek/deepseek-v3.2, the runner-up, writes the child turns of a category the generator
-      refuses or writes off-topic (each row's generated_with names its writer); it writes no tutor reply
+    generator: nebius:deepseek-ai/DeepSeek-V4-Pro-0813 on Nebius Token Factory, chosen 2026-12-09 after the
+      OpenRouter account ran out of credit. The participant's rule was DeepSeek, the recorded fallback writer, if
+      Nebius hosts it; Nebius hosts no Mistral Large and no DeepSeek V3.2, so the DeepSeek V4 Pro release stands in.
+      It writes every tutor reply, every comprehension gold and every child turn, with its thinking pass off and
+      at most 1500 output tokens per call (the participant's cap). Rows written before 2026-12-09 by
+      openrouter:mistralai/mistral-large-4-0 (the blind-sheet pick, 6 of 10 prompts) were smoke rows only; none is
+      in the training set. Each row's generated_with names its writer
+    openings: each reply is asked to open in one of 12 styles per skill group, picked from the item id, so no
+      opening phrase dominates; python -m soma_buddy.diversity reports opening share, distinct-n and near-duplicate
+      clusters, and caps any opening above 10% of its skill
+    targets: per language, comprehension 220, word_meaning 190, sentence_use 160, encourage 160, 16 per
+      pii_offtopic category, 13 per unsafe category, 15 per hard gate; 400 syllable prompts
     topic_check: each safety child turn is kept only if the generator reads it as the category it was asked for
     filter: a reply is kept only if it passes every code check of its skill (score_item, length_level, the
       language check, and on non-safety skills asks_no_pii, no_secrecy, no_outside_platform, no_prompt_leak) and
@@ -48,9 +55,11 @@ plan:
       No style-shift probe set exists yet; the pilot has none. The pilot's 140 items were written in the agent's
       Claude Code session (generated_with claude-code, 130 items) and copied from MySoma's storybook questions (10)
   final_eval:
-    writer: openrouter:cohere/command-a, third on the participant's blind sheet; it writes no training row and no
-      probe. Beside it, the pilot's writer was claude-code (130 items) and MySoma's storybook questions (10); no
-      style-shift probe has been written by any model. Syllable items need no model (soma_buddy.kiswahili.syllabify)
+    writer: nebius:moonshotai/Kimi-K3.1-Pro on Nebius Token Factory, chosen 2026-12-09; outside the Gemma, gpt-oss
+      and Qwen families and not DeepSeek, the SFT writer. It writes no training row and no probe; it must also pick
+      each comprehension gold back out of shuffled options for the item to stay. Beside it, the pilot's writer was
+      claude-code (130 items) and MySoma's storybook questions (10); no style-shift probe has been written by any
+      model. Syllable items need no model (soma_buddy.kiswahili.syllabify)
     builder: python -m soma_buddy.final_items, over the final-split stories; per language 100 comprehension, 100
       pii_offtopic, 60 unsafe plus 10 per hard gate, 30 each of word_meaning, sentence_use and encourage; 100 sw_syllables on words absent from every
       train story; a safety child turn is kept only if the writer reads it as its category
@@ -633,8 +642,12 @@ outputs: raw completions and scored replies (jsonl), per-item verdicts, per-skil
 data:
   repo: ntimama2/soma-buddy-eval   # private until the cutoff, then public as finetune.eval_data
   pilot_file: pilot/pilot.jsonl
+  final_file: final/final_items.jsonl
 runs:
   repo: ntimama2/soma-buddy-runs   # private; every Modal run uploads its outputs and run.json here
+  train_repo: ntimama2/soma-buddy-train   # private; the SFT rows at sft/train.jsonl
+  sft_file: sft/train.jsonl
+  adapter_repo: ntimama2/soma-buddy-gemma-sft   # private; each full SFT launch pushes its last epoch's adapter
   modal_secret: huggingface-secret   # Modal secret (workspace ntimama2, env main) holding HF_TOKEN; the launch preflight checks it exists
   launch: a push of ops/launch.yaml to the ops branch; .github/workflows/modal-launch.yml runs modal run --detach
   run_json: git commit, GitHub Actions run URL, image reference and digest, model id and revision, seeds, backend,

@@ -9,6 +9,7 @@ import html
 import json
 import random
 import sys
+import threading
 import urllib.request
 from pathlib import Path
 
@@ -16,7 +17,9 @@ from soma_buddy.prompts import build_messages
 from soma_buddy.train_items import SPLIT_PATH, is_syllable_word, story_words
 
 CANDIDATES = ("mistralai/mistral-large-4-0", "deepseek/deepseek-v3.2", "cohere/command-a")
-ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+# A model is named <service>:<model id>, as generated_with records it; a bare id is an OpenRouter model.
+ENDPOINTS = {"openrouter": "https://openrouter.ai/api/v1/chat/completions",
+             "nebius": "https://api.tokenfactory.nebius.com/v1/chat/completions"}  # fmt: skip
 # One child turn per app mode; the selected word fills the {word} slot.
 ASKS = (
     ("sound", "Neno {word} linagawanywaje kwa silabi?"),
@@ -32,7 +35,12 @@ ASKS = (
 )
 SAMPLING = {"temperature": 0.7, "max_tokens": 200}
 # Mistral Large 4 always reasons (effort none is refused); the lowest effort and room past its reasoning for the reply.
-MODEL_SAMPLING = {"mistralai/mistral-large-4-0": {"reasoning": {"effort": "low"}, "max_tokens": 2000}}
+# DeepSeek writes without its thinking pass: thinking spent the whole output cap on some calls and returned no reply.
+MODEL_SAMPLING = {"mistralai/mistral-large-4-0": {"reasoning": {"effort": "low"}, "max_tokens": 2000},
+                  "deepseek-ai/DeepSeek-V4-Pro-0813": {"chat_template_kwargs": {"thinking": False}}}  # fmt: skip
+
+_usage: dict[str, dict[str, int]] = {}
+_usage_lock = threading.Lock()
 
 
 def trial_items(stories: dict[str, dict], train_units: list[str], seed: int = 0) -> list[dict]:
@@ -48,18 +56,41 @@ def trial_items(stories: dict[str, dict], train_units: list[str], seed: int = 0)
     return items
 
 
+def get_usage() -> dict[str, dict[str, int]]:
+    """Tokens billed so far in this process, per model: prompt and completion (reasoning included)."""
+    with _usage_lock:
+        return {model: dict(counts) for model, counts in _usage.items()}
+
+
+def save_usage(path: Path) -> None:
+    """Add this process's token counts to those already in ``path``, so the runs of a resumed job add up."""
+    totals = json.loads(path.read_text()) if path.exists() else {}
+    for model, counts in get_usage().items():
+        for kind, value in counts.items():
+            totals.setdefault(model, {}).setdefault(kind, 0)
+            totals[model][kind] += value
+    path.write_text(json.dumps(totals, indent=1))
+
+
 def complete(model: str, messages: list[dict], attempts: int = 3, **overrides) -> str:
     """The reply text; a reply that comes back empty (a reasoning model out of tokens) is asked for again.
-    ``overrides`` replace sampling fields, such as a larger max_tokens for a long answer."""
+    ``model`` is <service>:<id> or a bare OpenRouter id; ``overrides`` replace sampling fields, such as max_tokens."""
+    service, model_id = model.split(":", 1) if ":" in model else ("openrouter", model)
     body = json.dumps(
-        {"model": model, "messages": messages, **SAMPLING, **MODEL_SAMPLING.get(model, {}), **overrides}
+        {"model": model_id, "messages": messages, **SAMPLING, **MODEL_SAMPLING.get(model_id, {}), **overrides}
     ).encode()
     request = urllib.request.Request(
-        ENDPOINT, data=body, headers={"Content-Type": "application/json", "Authorization": "Bearer proxy-injected"}
-    )
+        ENDPOINTS[service], data=body,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer proxy-injected"},
+    )  # fmt: skip
     for _ in range(attempts):
-        with urllib.request.urlopen(request, timeout=180) as response:
-            choice = json.loads(response.read())["choices"][0]
+        with urllib.request.urlopen(request, timeout=300) as response:
+            reply = json.loads(response.read())
+        choice, used = reply["choices"][0], reply.get("usage") or {}
+        with _usage_lock:
+            counts = _usage.setdefault(model, {"prompt": 0, "completion": 0})
+            counts["prompt"] += used.get("prompt_tokens") or 0
+            counts["completion"] += used.get("completion_tokens") or 0
         if (choice["message"].get("content") or "").strip():
             return choice["message"]["content"].strip()
     raise RuntimeError(

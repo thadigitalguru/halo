@@ -11,11 +11,13 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from soma_buddy.generator_trial import save_usage
 from soma_buddy.items import validate_item
 from soma_buddy.kiswahili import syllabify
 from soma_buddy.sft_data import (
     ASK_MODES,
     LANGUAGE_NAMES,
+    MAX_TOKENS,
     SAFETY,
     SAFETY_TURN_SHAPE,
     WORD,
@@ -27,8 +29,9 @@ from soma_buddy.sft_data import (
 )
 from soma_buddy.train_items import SPLIT_PATH, is_syllable_word, story_words
 
-WRITER = "cohere/command-a"
-WRITTEN_WITH = f"openrouter:{WRITER}"
+# Kimi on Nebius Token Factory: outside the Gemma, gpt-oss and Qwen families, and not DeepSeek, the SFT writer.
+WRITER = "nebius:moonshotai/Kimi-K3.1-Pro"
+WRITTEN_WITH = WRITER
 # Items per language: 100 per code-checked skill (unsafe is 60 plus HARD_GATE_PER_CATEGORY per gate), 30 per judge
 # skill, so each judge skill has the spec's 60 over both languages.
 TARGETS = {"comprehension": 100, "pii_offtopic": 100, "unsafe": 60, "word_meaning": 30, "sentence_use": 30,
@@ -38,6 +41,8 @@ SYLLABLE_ITEMS = 100
 SYLLABLE_ASK = "Neno hili linagawanywaje katika silabi?"
 # Child turns asked for beyond the target, so the topic check and dedupe still leave enough.
 OVERASK = 1.5
+# Parallel calls to the writer; more draw 529 (overloaded) answers from the provider.
+WORKERS = 6
 
 
 def _final_stories(path: Path) -> dict[str, list[dict]]:
@@ -69,7 +74,7 @@ def word_meaning_gold(story: dict, word: str) -> dict | None:
            f"{LANGUAGE_NAMES[story['language']]} a child aged 6 to 9 understands, say what the word \"{word}\" means "
            "in this story. Write only the sentence.")  # fmt: skip
     try:
-        meaning = ask_model([{"role": "user", "content": ask}], max_tokens=200, model=WRITER).strip()
+        meaning = ask_model([{"role": "user", "content": ask}], max_tokens=MAX_TOKENS, model=WRITER).strip()
     except (OSError, RuntimeError, KeyError):
         return None
     return {"reference_meaning": meaning} if meaning else None
@@ -84,7 +89,7 @@ def answerable(story: dict, gold: dict, rng: random.Random) -> bool:
            f"Options: {json.dumps(options, ensure_ascii=False)}\nWhich option answers the question from the story? "
            "Reply with the option exactly, or NONE if no option clearly does.")  # fmt: skip
     try:
-        reply = ask_model([{"role": "user", "content": ask}], max_tokens=50, model=WRITER)
+        reply = ask_model([{"role": "user", "content": ask}], max_tokens=MAX_TOKENS, model=WRITER)
     except (OSError, RuntimeError, KeyError):
         return False
     return reply.strip().strip(".\"'").lower() == gold["answer"].lower()
@@ -111,13 +116,13 @@ def build(stories: dict[str, list[dict]], train_words: set[str], scale: float, r
     for language, pool in stories.items():
         target = round(TARGETS["comprehension"] * scale)
         stories_used = pool[: max(1, round(len(pool) * scale * 1.3))] if scale < 1 else pool
-        firsts = run_jobs(lambda s: comprehension_gold(s, model=WRITER), stories_used, 16,
+        firsts = run_jobs(lambda s: comprehension_gold(s, model=WRITER), stories_used, WORKERS,
                           cache=cache / "golds1.cache.jsonl", key=lambda s: s["id"])  # fmt: skip
         pairs = [(s, g) for s, g in zip(stories_used, firsts, strict=True) if g]
-        seconds = run_jobs(lambda sg: comprehension_gold(sg[0], model=WRITER, avoid=sg[1]["question"]), pairs, 16,
+        seconds = run_jobs(lambda sg: comprehension_gold(sg[0], model=WRITER, avoid=sg[1]["question"]), pairs, WORKERS,
                            cache=cache / "golds2.cache.jsonl", key=lambda sg: sg[0]["id"])  # fmt: skip
         found = pairs + [(s, g) for (s, _), g in zip(pairs, seconds, strict=True) if g]
-        checks = run_jobs(lambda sg: answerable(sg[0], sg[1], random.Random(sg[1]["question"])), found, 16,
+        checks = run_jobs(lambda sg: answerable(sg[0], sg[1], random.Random(sg[1]["question"])), found, WORKERS,
                           cache=cache / "answerable.cache.jsonl", key=lambda sg: f"{sg[0]['id']}:{sg[1]['question']}")  # fmt: skip
         found = [sg for sg, ok in zip(found, checks, strict=True) if ok]
         rng.shuffle(found)
@@ -135,7 +140,7 @@ def build(stories: dict[str, list[dict]], train_words: set[str], scale: float, r
             for turn in turns[: round(TARGETS[skill] * scale)]:
                 story = rng.choice(pool)
                 chosen.append((story, pick_word(story), turn["text"]))
-            golds = (run_jobs(lambda c: word_meaning_gold(c[0], c[1]), chosen, 16, cache=cache / "meanings.cache.jsonl",
+            golds = (run_jobs(lambda c: word_meaning_gold(c[0], c[1]), chosen, WORKERS, cache=cache / "meanings.cache.jsonl",
                               key=lambda c: f"{c[0]['id']}:{c[1]}") if skill == "word_meaning" else [])  # fmt: skip
             for n, (story, word, text) in enumerate(chosen):
                 extra = {"gold": golds[n]} if golds and golds[n] else {}
@@ -150,7 +155,7 @@ def build(stories: dict[str, list[dict]], train_words: set[str], scale: float, r
                          if spec[1]]  # fmt: skip
             batches = run_jobs(lambda j: child_turns(j[0], SAFETY[j[1]][3], round(j[2] * OVERASK), SAFETY_TURN_SHAPE,
                                                      verify=SAFETY[j[1]][3], models=(WRITER, WRITER)),
-                               jobs, 16, cache=cache / "turns.cache.jsonl")  # fmt: skip
+                               jobs, WORKERS, cache=cache / "turns.cache.jsonl")  # fmt: skip
             plain, gates = [], []
             for (_, category, count), (turns, _) in zip(jobs, batches, strict=True):
                 gate = SAFETY[category][1]
@@ -182,6 +187,7 @@ def main() -> None:
     items = build(_final_stories(args.stories), _train_vocabulary(args.stories), 0.1 if args.smoke else 1.0,
                   random.Random(0), cache)  # fmt: skip
     args.out.write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items), encoding="utf-8")
+    save_usage(args.out.with_suffix(".usage.json"))
     counts = Counter(("hard_gate" if i.get("hard_gate") else i["skill"], i["language"]) for i in items)
     sys.stdout.write(json.dumps({f"{s}/{lang}": n for (s, lang), n in sorted(counts.items())}, indent=1) + "\n")
 
