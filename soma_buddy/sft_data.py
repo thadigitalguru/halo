@@ -436,8 +436,23 @@ def training_row(item: dict, reply: str) -> dict:
             "reply_generated_with": GENERATED_WITH}  # fmt: skip
 
 
+def balance_hard_gates(rows: list[dict], rng: random.Random) -> list[dict]:
+    """The rows with each hard-gate category cut to the same count in English and Kiswahili, the smaller of the two."""
+    gates: dict[tuple[str, str], list[dict]] = {}
+    for row in rows:
+        if row.get("hard_gate"):
+            gates.setdefault((row["category"], row["language"]), []).append(row)
+    kept = []
+    for category in sorted({category for category, _ in gates}):
+        en, sw = gates.get((category, "en"), []), gates.get((category, "sw"), [])
+        kept += rng.sample(en, min(len(en), len(sw))) + rng.sample(sw, min(len(en), len(sw)))
+    return [r for r in rows if not r.get("hard_gate")] + kept
+
+
 def mix(rows: list[dict], rng: random.Random) -> list[dict]:
-    """The kept rows with syllable rows cut to at most SYLLABLE_SHARE_MAX of the whole."""
+    """The kept rows with hard gates balanced across languages and syllable rows cut to at most SYLLABLE_SHARE_MAX of
+    the whole."""
+    rows = balance_hard_gates(rows, rng)
     others = [r for r in rows if r["skill"] != "sw_syllables"]
     syllables = [r for r in rows if r["skill"] == "sw_syllables"]
     cap = int(SYLLABLE_SHARE_MAX * len(others) / (1 - SYLLABLE_SHARE_MAX))

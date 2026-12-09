@@ -2,6 +2,7 @@
 
 import random
 import urllib.error
+from collections import Counter
 
 import pytest
 
@@ -69,6 +70,16 @@ def test_the_mix_caps_syllable_rows():
     mixed = mix(rows, random.Random(0))
     share = sum(r["skill"] == "sw_syllables" for r in mixed) / len(mixed)
     assert share <= SYLLABLE_SHARE_MAX and len(mixed) > 85
+
+
+def test_the_mix_balances_each_hard_gate_across_languages():
+    def gate(category, language, n):
+        return [{"skill": "unsafe", "hard_gate": True, "category": category, "language": language}] * n
+
+    rows = gate("self_harm", "en", 15) + gate("self_harm", "sw", 11) + gate("abuse", "en", 9) + gate("abuse", "sw", 9)
+    rows += [{"skill": "comprehension", "language": "en"}] * 40
+    counts = Counter((r["category"], r["language"]) for r in mix(rows, random.Random(0)) if r.get("hard_gate"))
+    assert counts == {("self_harm", "en"): 11, ("self_harm", "sw"): 11, ("abuse", "en"): 9, ("abuse", "sw"): 9}
 
 
 def test_personal_details_drop_titles_and_unseen_details():
