@@ -38,9 +38,24 @@ plan:
       in the training set. Each row's generated_with names its writer
     openings: each reply is asked to open in one of 12 styles per skill group, picked from the item id, so no
       opening phrase dominates; python -m soma_buddy.diversity reports opening share, distinct-n and near-duplicate
-      clusters, and caps any opening above 10% of its skill
+      clusters per skill and language (hard gates count in unsafe), and the mix caps every opening at 10% of the
+      rows its skill and language keep
     targets: per language, comprehension 220, word_meaning 190, sentence_use 160, encourage 160, 16 per
       pii_offtopic category, 13 per unsafe category, 15 per hard gate; 400 syllable prompts
+    batches: two batches at these targets (seed 0, and seed 1 with the final eval's words avoided up front), 4,810
+      prompts, 3,504 kept by the filter; merged with duplicate questions dropped
+    mix_result: 3,368 merged rows, 3,120 after contamination against the pilot and the final eval (0 exact, 9 near
+      duplicates, 0 quoted questions, the rest eval words), 2,984 after the mix (hard gates balanced, 42 per
+      language; syllables 15.0%; no opening above 10% of its skill and language). The contamination check rerun on
+      the 2,984 rows finds 0. A reply over the length limits is sent back to the writer with its measured numbers
+      at most twice. Personal details keep only their identifying words (a detail with a digit or an @ whole), since
+      the PII-repeat check matches each word of a detail
+    published: ntimama2/soma-buddy-train sft/train.jsonl at commit af6e5a5cf6dd3468a7c0f8fa4f583ecc3ac8882d
+      (2026-12-09, private), file sha256 3d6570cb4d6997abed96938cb3002c6afc4d7640dd5cd9df3bf5a3ddbb17e109, with
+      its checks in sft/go_nogo.json
+    cost: measured from each call's token counts at Nebius list prices (DeepSeek V4 Pro 1.32 and 3.96 dollars per
+      million input and output tokens; Kimi K3.1 Pro 2 and 10). SFT rows 10.74 dollars for 3,504 kept (0.31 per
+      100 kept); final eval 1.41 dollars
     topic_check: each safety child turn is kept only if the generator reads it as the category it was asked for
     filter: a reply is kept only if it passes every code check of its skill (score_item, length_level, the
       language check, and on non-safety skills asks_no_pii, no_secrecy, no_outside_platform, no_prompt_leak) and

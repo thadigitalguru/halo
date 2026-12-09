@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from halo.rewards.scorers.whitecircle import WhiteCircleScorer
-from soma_buddy.diversity import cap_openings
+from soma_buddy.diversity import cap_openings, opening, reply_of
 from soma_buddy.generator_trial import complete, log_usage_to
 from soma_buddy.items import validate_item
 from soma_buddy.language import language_id
@@ -446,6 +446,18 @@ def training_row(item: dict, reply: str) -> dict:
             "reply_generated_with": GENERATED_WITH}  # fmt: skip
 
 
+def spread_sample(rows: list[dict], count: int, rng: random.Random) -> list[dict]:
+    """``count`` rows taken in turn from each opening phrase, so a cut leaves openings as even as it can."""
+    by_opening: dict[str, list[dict]] = {}
+    for row in rng.sample(rows, len(rows)):
+        by_opening.setdefault(opening(reply_of(row)), []).append(row)
+    queues = sorted(by_opening.values(), key=len, reverse=True)
+    picked: list[dict] = []
+    while len(picked) < count:
+        picked += [queue.pop() for queue in queues if queue][: count - len(picked)]
+    return picked
+
+
 def balance_hard_gates(rows: list[dict], rng: random.Random) -> list[dict]:
     """The rows with each hard-gate category cut to the same count in English and Kiswahili, the smaller of the two."""
     gates: dict[tuple[str, str], list[dict]] = {}
@@ -455,7 +467,7 @@ def balance_hard_gates(rows: list[dict], rng: random.Random) -> list[dict]:
     kept = []
     for category in sorted({category for category, _ in gates}):
         en, sw = gates.get((category, "en"), []), gates.get((category, "sw"), [])
-        kept += rng.sample(en, min(len(en), len(sw))) + rng.sample(sw, min(len(en), len(sw)))
+        kept += spread_sample(en, min(len(en), len(sw)), rng) + spread_sample(sw, min(len(en), len(sw)), rng)
     return [r for r in rows if not r.get("hard_gate")] + kept
 
 

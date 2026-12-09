@@ -22,5 +22,6 @@ Token Factory. Each row records its writer in `generated_with`, plus its skill a
   books themselves are not included.
 - No real child's data is in this dataset.
 
-Story text is from African Storybook (https://www.africanstorybook.org) under CC BY 4.0; each story's attribution
-is listed in `stories/attribution.jsonl`.
+Story text is from African Storybook (https://www.africanstorybook.org) under CC BY 4.0; each row names its story's
+page (`source_url`) and licence line (`licence`). `sft/go_nogo.json` holds the contamination, balance and opening
+checks of this file.

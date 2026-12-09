@@ -22,7 +22,8 @@ NUM_PERM = 128
 
 
 def group_of(row: dict) -> str:
-    return f"{'hard_gate' if row.get('hard_gate') else row['skill']}/{row['language']}"
+    """A skill in one language, the unit the participant's opening rule counts over; hard gates are unsafe rows."""
+    return f"{row['skill']}/{row['language']}"
 
 
 def reply_of(row: dict) -> str:
@@ -93,17 +94,27 @@ def report(rows: list[dict]) -> dict:
 
 
 def cap_openings(rows: list[dict], rng: random.Random) -> list[dict]:
-    """The rows with, in each group, every opening phrase cut to at most OPENING_SHARE_MAX of the group's rows."""
+    """The rows with, in each group, every opening phrase at most OPENING_SHARE_MAX of the rows the group keeps. The
+    cap is worked out on the kept size, the largest size the openings can fill at that share, so the cut is not
+    repeated on a group it has already shrunk."""
     groups = defaultdict(list)
     for row in rows:
         groups[group_of(row)].append(row)
     kept = []
     for members in groups.values():
         by_opening = defaultdict(list)
-        for row in members:
+        for row in rng.sample(members, len(members)):
             by_opening[opening(reply_of(row))].append(row)
-        cap = max(1, int(OPENING_SHARE_MAX * len(members)))
-        kept += [row for same in by_opening.values() for row in rng.sample(same, min(cap, len(same)))]
+        size = next(
+            n
+            for n in range(len(members), 0, -1)
+            if sum(min(len(same), max(1, int(OPENING_SHARE_MAX * n))) for same in by_opening.values()) >= n
+        )
+        cap = max(1, int(OPENING_SHARE_MAX * size))
+        picked = {phrase: same[:cap] for phrase, same in by_opening.items()}
+        while sum(map(len, picked.values())) > size:
+            picked[max(picked, key=lambda phrase: len(picked[phrase]))].pop()
+        kept += [row for same in picked.values() for row in same]
     return kept
 
 

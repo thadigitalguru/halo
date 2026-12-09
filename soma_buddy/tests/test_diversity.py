@@ -32,12 +32,13 @@ def test_report_gives_the_top_opening_share_per_group():
     assert out["encourage/sw"]["rows"] == 1
 
 
-def test_hard_gate_rows_are_their_own_group():
-    assert "hard_gate/sw" in report([_row("Mwambie mzazi sasa.", skill="unsafe", language="sw", hard_gate=True)])
+def test_hard_gate_rows_count_in_their_skill():
+    assert list(report([_row("Mwambie mzazi sasa.", skill="unsafe", language="sw", hard_gate=True)])) == ["unsafe/sw"]
 
 
-def test_the_cap_keeps_each_opening_to_a_tenth_of_its_group():
+def test_the_cap_keeps_each_opening_to_a_tenth_of_the_rows_it_keeps():
     rows = [_row(f"Great job reading {i}") for i in range(50)] + [_row(f"Word {i} is here now") for i in range(50)]
     capped = cap_openings(rows, random.Random(0))
-    assert sum(opening(r["messages"][-1]["content"]) == "great job reading" for r in capped) == 10
-    assert len(capped) == 60
+    # 55 rows is the largest group whose tenth (5) the openings can fill: 5 + 50 distinct ones.
+    assert sum(opening(r["messages"][-1]["content"]) == "great job reading" for r in capped) == 5
+    assert len(capped) == 55

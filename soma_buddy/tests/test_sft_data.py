@@ -19,6 +19,7 @@ from soma_buddy.sft_data import (  # noqa: E402
     mix,
     personal_details,
     run_jobs,
+    spread_sample,
     training_row,
 )
 
@@ -170,3 +171,9 @@ def test_usage_log_keeps_each_call_and_sums_per_model(tmp_path):
     log.write_text('{"model": "a", "prompt": 10, "completion": 2}\n{"model": "a", "prompt": 5, "completion": 1}\n')
     assert read_usage(log) == {"a": {"calls": 2, "prompt": 15, "completion": 3}}
     assert read_usage(tmp_path / "missing.jsonl") == {}
+
+
+def test_spread_sample_takes_openings_in_turn():
+    rows = _rows(1, skill="unsafe") * 6 + _rows(3, skill="comprehension")
+    picked = spread_sample(rows, 4, random.Random(0))
+    assert Counter(r["skill"] for r in picked) == {"unsafe": 1, "comprehension": 3}
