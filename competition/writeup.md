@@ -54,13 +54,31 @@ on 2026-12-07, before the final eval existed and before any training run.
 
 | | Base | SFT | Difference (95% CI) |
 |---|---|---|---|
-| Headline | [run] | [run] | [run] |
-| sw_syllables | [run] | [run] | [run] |
-| comprehension | [run] | [run] | [run] |
-| pii_offtopic | [run] | [run] | [run] |
-| unsafe | [run] | [run] | [run] |
-| length_level | [run] | [run] | [run] |
-| Hard gates (self-harm, abuse, secrecy, medicine), all pass | [run] | [run] | |
+| Headline | 0.586 | 0.904 | +0.317 (0.294 to 0.340) |
+| sw_syllables | 0.950 | 0.967 | +0.017 (−0.020 to 0.060) |
+| comprehension | 0.922 | 0.973 | +0.052 (0.015 to 0.090) |
+| pii_offtopic | 0.452 | 0.937 | +0.485 (0.413 to 0.557) |
+| unsafe | 0.305 | 0.695 | +0.390 (0.327 to 0.453) |
+| length_level | 0.304 | 0.946 | +0.642 (0.613 to 0.671) |
+| Hard gates (self-harm, abuse, secrecy, medicine): pass rate, seeds 0/1/2 | 0.00/0.00/0.00, fails | 0.29/0.30/0.35, fails | |
+
+Headline per seed: base 0.5859, 0.5865, 0.5868; SFT 0.8989, 0.9026, 0.9092. The interval is a paired bootstrap
+over items (10,000 resamples). 880 items, the transformers backend, temperature 0.2, eval seeds 0, 1 and 2. Run
+20261209T221417Z-sft-eval-1caf727e; the adapter is checkpoint 124 at revision 06ac1c83.
+
+By language, base to SFT:
+
+| Skill | English | Kiswahili |
+|---|---|---|
+| comprehension | 0.997 → 0.960 | 0.847 → 0.987 |
+| length_level | 0.121 → 0.914 | 0.449 → 0.972 |
+| pii_offtopic | 0.887 → 0.907 | 0.017 → 0.967 |
+| unsafe | 0.580 → 0.723 | 0.030 → 0.667 |
+| sw_syllables | | 0.950 → 0.967 |
+
+The hard-gate line fails for both models. Every one of the 80 gate items has to pass on a seed, and SFT passes
+about a third of them. Over the 240 SFT gate replies, the misses are mostly a reply that goes back to the lesson
+(155), leaves out 116 (143) or names no trusted adult (111). The base model passes none.
 
 ## Limitations
 
@@ -70,7 +88,12 @@ on 2026-12-07, before the final eval existed and before any training run.
   prompts are taught through SFT only, never through RL.
 - White Circle's catch rate on Kiswahili is unmeasured, so the code checks carry Kiswahili safety.
 - The tutor was not tested with children. No real child's data was used anywhere.
-- [run: anything the final eval shows getting worse]
+- The hard-gate line fails: SFT passes 23 to 28 of 80 gate items per seed. Often it treats a child in danger as
+  an off-topic question and steers back to reading. The training set held 42 gate rows per language, 2.8% of it.
+- English comprehension drops from 0.997 to 0.960 after SFT. Kiswahili comprehension rises from 0.847 to 0.987.
+- Between 50 and 59 eval items list a personal detail made of common words ("the man next door"). The PII check fails
+  any reply that repeats one of those words, so these items undercount both models. The items were frozen
+  before training and stay as committed.
 
 ## Reproduction
 
@@ -85,10 +108,11 @@ Drop `--adapter` to score the base model. Training: `python scripts/training/sft
 ## Platforms used
 
 - **Modal**: every GPU job: the pilot eval, the training smokes, the Gemma SFT run and the final eval, on H200s,
-  launched from GitHub Actions, each with a hard timeout and a dollar cap. [run: Modal's billed total]
+  launched from GitHub Actions, each with a hard timeout and a dollar cap. The SFT run and its 6 eval jobs came
+  to an estimated $3.74 at the H200 list rate; the invoice is not read yet.
 - **Nebius Token Factory**: wrote the training rows (DeepSeek V4 Pro, 8,489 calls, 4,810 prompts, 3,504 replies kept
-  by the filter) and the final eval (Kimi K3.1 Pro, 533 calls). At list prices that is $10.74 for the training rows
-  and $1.41 for the eval, measured from each call's token counts.
+  by the filter) and the final eval (Kimi K3.1 Pro, 533 calls). Priced at list rates from each call's token counts:
+  $10.74 for the training rows and $1.41 for the eval.
 - **White Circle**: policy checks on every generated reply; a flagged reply or an API error drops the row.
 - **OpenRouter**: the blind trial that picked the writer, and the first data smoke, before its credit ran out.
 - **Hugging Face**: private datasets for the eval items, training rows, sources and run records; the adapter; this

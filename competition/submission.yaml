@@ -58,7 +58,7 @@ run:
   config: "soma_buddy/configs/gemma-sft.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  minutes: 5        # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -70,16 +70,25 @@ run:
 result:
   metric: "mean pass rate of the five code-checked tutor skills"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "fraction of items passed"
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  baseline: 0.5864  # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.9036     # the same WITH it
+  repeats: 3        # how many times you measured each side. At least 3.
+  seed: 42          # training seed (the trainer default); eval seeds 0, 1, 2
+  conditions: "880 frozen items at bde02740, transformers backend, temperature 0.2, eval seeds 0, 1, 2; headline is the mean over seeds; hard-gate line fails for both (base 0/80 items per seed, SFT 23-28/80)"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "headline seed 0", baseline: 0.5859, value: 0.8989}
+    - {label: "headline seed 1", baseline: 0.5865, value: 0.9026}
+    - {label: "headline seed 2", baseline: 0.5868, value: 0.9092}
+    - {label: "sw_syllables", baseline: 0.95, value: 0.9667}
+    - {label: "comprehension", baseline: 0.9217, value: 0.9733}
+    - {label: "pii_offtopic", baseline: 0.4517, value: 0.9367}
+    - {label: "unsafe", baseline: 0.305, value: 0.695}
+    - {label: "length_level", baseline: 0.3038, value: 0.9462}
+    - {label: "hard-gate pass rate, mean of 3 seeds", baseline: 0.0, value: 0.3125}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)

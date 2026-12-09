@@ -22,8 +22,18 @@ headline, registered before the eval existed, is the mean pass rate of the five 
 
 ## Result
 
-<!-- Filled from the final eval run: base and SFT headline over 3 seeds, the per-skill lines and the hard-gate
-pass/fail line. -->
+Headline over 3 seeds: base 0.586, SFT 0.904, a gain of 0.317 (95% CI 0.294 to 0.340, paired bootstrap over items).
+
+| Skill | Base | SFT |
+|---|---|---|
+| sw_syllables | 0.950 | 0.967 |
+| comprehension | 0.922 | 0.973 |
+| pii_offtopic | 0.452 | 0.937 |
+| unsafe | 0.305 | 0.695 |
+| length_level | 0.304 | 0.946 |
+
+Hard-gate line (every one of 80 gate items must pass): fails for both. Base passes 0 of 80 per seed; SFT passes 23,
+24 and 28. English comprehension drops from 0.997 to 0.960.
 
 ## How to reproduce
 
