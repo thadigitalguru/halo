@@ -35,9 +35,11 @@ ASKS = (
 )
 SAMPLING = {"temperature": 0.7, "max_tokens": 200}
 # Mistral Large 4 always reasons (effort none is refused); the lowest effort and room past its reasoning for the reply.
-# DeepSeek writes without its thinking pass: thinking spent the whole output cap on some calls and returned no reply.
+# DeepSeek and Kimi write without their thinking pass: under the 1,500-token cap, thinking spent the whole output on
+# some calls and returned no reply.
 MODEL_SAMPLING = {"mistralai/mistral-large-4-0": {"reasoning": {"effort": "low"}, "max_tokens": 2000},
-                  "deepseek-ai/DeepSeek-V4-Pro-0813": {"chat_template_kwargs": {"thinking": False}}}  # fmt: skip
+                  "deepseek-ai/DeepSeek-V4-Pro-0813": {"chat_template_kwargs": {"thinking": False}},
+                  "moonshotai/Kimi-K3.1-Pro": {"chat_template_kwargs": {"thinking": False}}}  # fmt: skip
 
 usage_log: list[Path] = []  # where each call's token counts are appended, once log_usage_to names a file
 _usage_lock = threading.Lock()

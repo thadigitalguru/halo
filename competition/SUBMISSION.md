@@ -7,28 +7,31 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: ft-gemma
 - Model: google/gemma-4-26B-A4B-it
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Best-use tracks: <!-- to be decided by the team lead; the same list as partner_tracks -->
 - Team lead: @thadigitalguru
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: ft-gemma
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Soma Buddy tutors a child reading a storybook in English or Kiswahili. We fine-tuned Gemma 4 26B-A4B with Halo's
+LoRA SFT (`soma_buddy/configs/gemma-sft.yaml`) on rows written from CC BY African Storybook stories by DeepSeek V4
+Pro on Nebius Token Factory (`soma_buddy/sft_data.py`). A row was kept only if its reply passed every code check of
+its skill and no White Circle policy flagged it. The eval was written from held-out stories by a different model,
+Kimi K3.1 Pro, and committed to the Hub before training. Training rows that collide with it were dropped. The
+headline, registered before the eval existed, is the mean pass rate of the five code-checked skills.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+<!-- Filled from the final eval run: base and SFT headline over 3 seeds, the per-skill lines and the hard-gate
+pass/fail line. -->
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@EVAL_SHA/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+One H200; drop `--adapter` to score the base model. Training: `python scripts/training/sft.py soma_buddy/configs/gemma-sft.yaml` on one H200.
 
 ## What it builds on
 

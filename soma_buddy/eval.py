@@ -9,6 +9,7 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 
+from huggingface_hub import HfFileSystem
 from transformers import AutoConfig, AutoTokenizer
 
 from soma_buddy.backends import CompletionsBackend, TransformersBackend
@@ -21,12 +22,21 @@ logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+def read_items_text(source: str) -> str:
+    """An items file's text: a local path, or hf://datasets/<repo>@<commit>/<file>, read anonymously once public."""
+    if source.startswith("hf://"):
+        return HfFileSystem().read_text(source, encoding="utf-8")
+    return Path(source).read_text(encoding="utf-8")
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", required=True, help="Hub id or local path")
     parser.add_argument("--revision", default=None, help="defaults to the revision eval_spec.yaml pins for --model")
     parser.add_argument("--adapter", default=None, help="Hub id or path of a PEFT adapter merged into --model")
-    parser.add_argument("--items", required=True, type=Path, help="items jsonl")
+    parser.add_argument(
+        "--items", required=True, help="items jsonl: a local path or hf://datasets/<repo>@<commit>/<file>"
+    )
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--output_dir", required=True, type=Path)
     parser.add_argument("--report_to", required=True, choices=["none"])
@@ -163,7 +173,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     out = validate_output_dir(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    items = [json.loads(line) for line in args.items.read_text().splitlines() if line.strip()]
+    items = [json.loads(line) for line in read_items_text(args.items).splitlines() if line.strip()]
     generations_path = out / "generations.jsonl"
     if args.score_only:
         rows = [json.loads(line) for line in generations_path.read_text().splitlines()]

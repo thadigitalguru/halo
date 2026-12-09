@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("transformers")
 
-from soma_buddy.eval import parse_args, resolve_revision, summarize, validate_output_dir  # noqa: E402
+from soma_buddy.eval import parse_args, read_items_text, resolve_revision, summarize, validate_output_dir  # noqa: E402
 
 
 def test_output_inside_the_repository_is_refused():
@@ -52,3 +52,9 @@ def test_an_adapter_with_the_vllm_backend_is_refused():
     with pytest.raises(SystemExit):
         parse_args(["--model", "m", "--items", "i", "--seed", "0", "--output_dir", "/tmp/o", "--report_to", "none",
                     "--backend", "vllm", "--adapter", "a"])  # fmt: skip
+
+
+def test_items_read_from_a_local_path(tmp_path):
+    path = tmp_path / "items.jsonl"
+    path.write_text('{"id": "a"}\n', encoding="utf-8")
+    assert read_items_text(str(path)) == '{"id": "a"}\n'

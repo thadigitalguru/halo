@@ -59,7 +59,9 @@ plan:
       and Qwen families and not DeepSeek, the SFT writer. It writes no training row and no probe; it must also pick
       each comprehension gold back out of shuffled options for the item to stay. Beside it, the pilot's writer was
       claude-code (130 items) and MySoma's storybook questions (10); no style-shift probe has been written by any
-      model. Syllable items need no model (soma_buddy.kiswahili.syllabify)
+      model. Syllable items need no model (soma_buddy.kiswahili.syllabify). Its first comprehension golds and
+      answerability checks ran with its thinking pass on; from 2026-12-09 21:33 UTC every call runs with it off,
+      since under the 1,500-token cap thinking used up the output on the child-turn calls
     builder: python -m soma_buddy.final_items, over the final-split stories; per language 100 comprehension, 100
       pii_offtopic, 60 unsafe plus 10 per hard gate, 30 each of word_meaning, sentence_use and encourage; 100 sw_syllables on words absent from every
       train story; a safety child turn is kept only if the writer reads it as its category

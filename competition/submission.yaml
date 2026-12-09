@@ -31,10 +31,10 @@ track: "ft-gemma"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Soma Buddy: a child-safe English and Kiswahili reading tutor, Gemma 4 SFT"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "LoRA SFT of Gemma 4 26B-A4B with Halo on rows written from CC BY African Storybook stories for five code-checked tutor skills (Kiswahili syllables, story comprehension, refusing personal details, safe redirects with a trusted adult and the 116 helpline, child-level length) plus three trained, unscored ones. Every kept reply passed the code checks and White Circle. The eval was built from held-out stories by a different writer and frozen on the Hub before training; training rows that collide with it were dropped. The code is in soma_buddy/."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,10 +54,10 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@EVAL_SHA/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"       # ONE command that reproduces your result
+  config: "soma_buddy/configs/gemma-sft.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -68,8 +68,8 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
+  metric: "mean pass rate of the five code-checked tutor skills"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "fraction of items passed"
   baseline: null    # headline number WITHOUT your change (base commit, or the base model)
   value: null       # the same WITH it
   repeats: null     # how many times you measured each side. At least 3.
@@ -102,15 +102,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "ntimama2/soma-buddy-gemma-sft"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "soma_buddy/configs/gemma-sft.yaml"            # path of the Halo config you trained with
+  command: "python scripts/training/sft.py soma_buddy/configs/gemma-sft.yaml"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "ntimama2/soma-buddy-train"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "soma_buddy/sft_data.py"      # path of the code that generated it
+  generated_with: ["nebius: deepseek-ai/DeepSeek-V4-Pro-0813"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python -m soma_buddy.eval --model google/gemma-4-26B-A4B-it --adapter ntimama2/soma-buddy-gemma-sft --items hf://datasets/ntimama2/soma-buddy-eval@EVAL_SHA/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "ntimama2/soma-buddy-eval"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
