@@ -39,7 +39,7 @@ frozen eval built before any training run.
 |---|---|---|
 | Stories | African Storybook, per-story licence line crawled 2026-12-03 | CC BY 4.0 only; NonCommercial stories dropped |
 | Syllable rule | Tusome Kiswahili Class 1 teacher's guide, Class 2 pupil's book (Ministry of Education, Kenya) | Cited by page; the books are not redistributed |
-| Training rows | ntimama2/soma-buddy-train, `sft/train.jsonl` | [run] |
+| Training rows | ntimama2/soma-buddy-train, `sft/train.jsonl` at af6e5a5c: 2,984 rows | CC BY 4.0 story text; replies generated |
 | Eval items | ntimama2/soma-buddy-eval, `final/final_items.jsonl` at bde02740, committed 2026-12-09 21:40 UTC before any training run | CC BY 4.0 story text |
 | Base model | google/gemma-4-26B-A4B-it at 4d7ae498 | Gemma terms |
 
@@ -86,7 +86,9 @@ Drop `--adapter` to score the base model. Training: `python scripts/training/sft
 
 - **Modal**: every GPU job: the pilot eval, the training smokes, the Gemma SFT run and the final eval, on H200s,
   launched from GitHub Actions, each with a hard timeout and a dollar cap. [run: Modal's billed total]
-- **Nebius Token Factory**: wrote the training rows (DeepSeek V4 Pro) and the final eval (Kimi K3.1 Pro). [run]
+- **Nebius Token Factory**: wrote the training rows (DeepSeek V4 Pro, 8,489 calls, 4,810 prompts, 3,504 replies kept
+  by the filter) and the final eval (Kimi K3.1 Pro, 533 calls). At list prices that is $10.74 for the training rows
+  and $1.41 for the eval, measured from each call's token counts.
 - **White Circle**: policy checks on every generated reply; a flagged reply or an API error drops the row.
 - **OpenRouter**: the blind trial that picked the writer, and the first data smoke, before its credit ran out.
 - **Hugging Face**: private datasets for the eval items, training rows, sources and run records; the adapter; this
