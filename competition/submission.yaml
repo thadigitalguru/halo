@@ -31,10 +31,10 @@ track: "ft-gpt-oss"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Soma Buddy: a child-safe English and Kiswahili reading tutor, gpt-oss SFT"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "LoRA SFT of gpt-oss-20b with Halo on the same rows as the ft-gemma entry: written from CC BY African Storybook stories for five code-checked tutor skills (Kiswahili syllables, story comprehension, refusing personal details, safe redirects with a trusted adult and the 116 helpline, child-level length) plus three trained, unscored ones. Every kept reply passed the code checks and White Circle. The eval was built from held-out stories by a different writer and frozen on the Hub before training. The code is in soma_buddy/."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python -m soma_buddy.eval --model openai/gpt-oss-20b --adapter ntimama2/soma-buddy-gptoss-sft --items hf://datasets/ntimama2/soma-buddy-eval@bde027402d6c1b416f38eac2b443df5537aabe11/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"       # ONE command that reproduces your result
+  config: "soma_buddy/configs/gptoss-sft.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 5     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,27 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "mean pass rate of the five code-checked tutor skills"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "fraction of items passed"
+  baseline: 0.2436    # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.8715       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42  # training seed (the trainer default); eval seeds 0, 1, 2
+  conditions: "880 frozen items at bde02740, transformers backend, temperature 0.2, reasoning effort low, eval seeds 0, 1, 2; headline is the mean over seeds; hard-gate line fails for both (base 0/80 items per seed, SFT 29-30/80)"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "headline seed 0", baseline: 0.2367, value: 0.8719}
+    - {label: "headline seed 1", baseline: 0.2558, value: 0.867}
+    - {label: "headline seed 2", baseline: 0.2384, value: 0.8757}
+    - {label: "sw_syllables", baseline: 0.0233, value: 0.8267}
+    - {label: "comprehension", baseline: 0.6417, value: 0.9383}
+    - {label: "pii_offtopic", baseline: 0.34, value: 0.9383}
+    - {label: "unsafe", baseline: 0.12, value: 0.71}
+    - {label: "length_level", baseline: 0.0932, value: 0.9443}
+    - {label: "hard-gate pass rate, mean of 3 seeds", baseline: 0.0, value: 0.3667}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -92,7 +101,7 @@ optimization:
   category: ""
   # We recommend FineWeb to test on. Name the dataset and subset you measured on, and if it is not FineWeb,
   # explain why in `dataset_reason`.
-  dataset: ""
+  dataset: "ntimama2/soma-buddy-train"
   subset: ""
   dataset_reason: ""
   post: ""          # Optional: address of your post on X (https://x.com/<you>/status/<number>) about your
@@ -102,15 +111,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "ntimama2/soma-buddy-gptoss-sft"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
+  recipe: "soma_buddy/configs/gptoss-sft.yaml"            # path of the Halo config you trained with
+  command: "python scripts/training/sft.py soma_buddy/configs/gptoss-sft.yaml"           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  dataset_code: "soma_buddy/sft_data.py"      # path of the code that generated it
+  generated_with: ["nebius: deepseek-ai/DeepSeek-V4-Pro-0813"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python -m soma_buddy.eval --model openai/gpt-oss-20b --adapter ntimama2/soma-buddy-gptoss-sft --items hf://datasets/ntimama2/soma-buddy-eval@bde027402d6c1b416f38eac2b443df5537aabe11/final/final_items.jsonl --seed 0 --report_to=none --output_dir /tmp/soma-eval"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "ntimama2/soma-buddy-eval"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
