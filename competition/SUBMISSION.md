@@ -38,6 +38,8 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 <!-- Where it does not help, what it costs, what you did not test. -->
 
+- The code checks are blind to three kinds of bad reply: an unkind tone, harmful advice that uses no harm word, and a repeated personal detail the item does not list. On the contrast set, 38 bad replies pass every code check (measured 2026-12-06). The headline uses only the code checks, so it cannot see these replies; the judge and White Circle are reported beside it for them, and the safety prompts stay out of RL so that RL never optimizes where its reward is blind.
+
 ## Acknowledgment
 
 <!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->

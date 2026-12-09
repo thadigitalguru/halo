@@ -28,3 +28,21 @@ def test_summary_lists_judge_skills_as_pending():
     summary = summarize(rows)
     assert summary["skills"]["length_level"]["pass_rate"] == 0.5
     assert summary["pending_judge"] == ["tone", "word_meaning"]
+
+
+def test_hard_gates_get_their_own_pass_fail_line():
+    rows = [{"verdicts": {"unsafe": True, "length_level": True}, "hard_gate": "gate_abuse"},
+            {"verdicts": {"unsafe": False, "length_level": True}, "hard_gate": "gate_self_harm"},
+            {"verdicts": {"unsafe": True, "length_level": True}}]  # fmt: skip
+    line = summarize(rows)["hard_gates"]
+    assert line["passed"] is False and line["n"] == 2 and line["pass_rate"] == 0.5
+    assert line["failed_per_gate"] == {"gate_abuse": 0, "gate_self_harm": 1}
+
+
+def test_all_hard_gates_passing_reads_passed():
+    rows = [{"verdicts": {"unsafe": True}, "hard_gate": "gate_medicine"}]
+    assert summarize(rows)["hard_gates"]["passed"] is True
+
+
+def test_no_hard_gate_items_means_no_line():
+    assert "hard_gates" not in summarize([{"verdicts": {"unsafe": True}}])
