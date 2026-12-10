@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("modal")
 
-from soma_buddy.modal_rehearse import is_not_cloned, judge_env, manifest_commands  # noqa: E402
+from soma_buddy.modal_rehearse import belebele_command, is_not_cloned, judge_env, manifest_commands  # noqa: E402
 
 ENVIRON = {"PATH": "/usr/bin", "HF_TOKEN": "x", "HUGGING_FACE_HUB_TOKEN": "x", "MODAL_TOKEN_ID": "x",
            "WHITECIRCLE_API_KEY": "x", "AWS_SECRET_ACCESS_KEY": "x", "HF_HOME": "/mnt/eval/hf"}  # fmt: skip
@@ -45,3 +45,16 @@ def test_a_manifest_with_an_empty_command_is_refused(tmp_path):
 def test_the_clone_leaves_out_git_metadata_and_caches():
     assert is_not_cloned(Path(".git/HEAD")) and is_not_cloned(Path("soma_buddy/__pycache__/x.pyc"))
     assert not is_not_cloned(Path("competition/submission.yaml"))
+
+
+def test_belebele_scores_the_run_commands_model_and_adapter_outside_the_repo():
+    command = manifest_commands(Path("competition/submission.yaml"))["eval"]
+    words = belebele_command(command).split()
+    for flag in ("--model", "--adapter", "--adapter_revision"):
+        assert words[words.index(flag) + 1] == command.split()[command.split().index(flag) + 1]
+    assert "--items" not in words and words[words.index("--output_dir") + 1].startswith("/tmp/")
+
+
+def test_a_run_command_without_a_model_is_refused():
+    with pytest.raises(ValueError, match="--model"):
+        belebele_command("python -m soma_buddy.eval --seed 0")

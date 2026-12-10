@@ -1,15 +1,17 @@
 """Rehearsal of the judges' rerun on Modal: this branch's tree replaces the public Halo image's /workspace, as the
 judges' `-v $(pwd):/workspace` does, and the manifest's run command and training command run as written, with no
-token in their environment and an empty Hugging Face cache. Training stops once it has logged its first steps.
+token in their environment and an empty Hugging Face cache, followed by Belebele on the same model and adapter.
+Training stops once it has logged its first steps; --mode eval skips it and runs on an A100 80GB.
 
     modal run --detach soma_buddy/modal_rehearse.py::rehearse --commit <sha> --ghrun <url> --track ft-gemma \
-        [--hf_read on]
+        [--hf_read on] [--mode full|eval]
 
---hf_read on passes the HF read token to both commands, for the time the model and dataset repos are still private.
+--hf_read on passes the HF read token to the commands, for the time the model and dataset repos are still private.
 """
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import time
@@ -35,8 +37,12 @@ CLONE = Path("/rehearsal/clone")
 TRAIN_STEPS = 3
 # Names that carry a credential, or that point a library at one.
 SECRET_MARKERS = ("TOKEN", "KEY", "SECRET", "PASSWORD", "CREDENTIAL")
-EVAL_TIMEOUT_MIN = 60
-TRAIN_TIMEOUT_MIN = 40
+FUNCTION_TIMEOUT_MIN = 60
+EVAL_TIMEOUT_MIN = 30
+BELEBELE_TIMEOUT_MIN = 8
+TRAIN_TIMEOUT_MIN = 15
+# Flags the Belebele run copies from the run command, so it scores the same model and adapter.
+MODEL_FLAGS = ("--model", "--revision", "--adapter", "--adapter_revision")
 
 
 def is_not_cloned(path: Path) -> bool:
@@ -67,23 +73,45 @@ def manifest_commands(manifest: Path) -> dict:
     return commands
 
 
+def belebele_command(eval_command: str) -> str:
+    """The Belebele command for the model and adapter that eval_command scores, writing outside the repo."""
+    words = shlex.split(eval_command)
+    kept = [w for flag, value in zip(words, words[1:], strict=False) if flag in MODEL_FLAGS for w in (flag, value)]
+    if "--model" not in kept:
+        raise ValueError("the run command names no --model")
+    return shlex.join(["python", "-m", "soma_buddy.belebele", *kept, "--seed", "0", "--report_to=none",
+                       "--output_dir", "/tmp/rehearsal-belebele"])  # fmt: skip
+
+
 def _replace_workspace() -> None:
     for child in WORKSPACE.iterdir():
         shutil.rmtree(child) if child.is_dir() and not child.is_symlink() else child.unlink()
     shutil.copytree(CLONE, WORKSPACE, dirs_exist_ok=True)
 
 
-def _run_eval(command: str, env: dict, out: Path) -> dict:
-    log = out / "eval.log"
-    with log.open("w") as handle:
+def _run_to_end(name: str, command: str, env: dict, out: Path, timeout_min: int) -> Path:
+    """Run command to completion, logging to <name>.log; returns its --output_dir."""
+    with (out / f"{name}.log").open("w") as handle:
         result = subprocess.run(["bash", "-lc", command], cwd=WORKSPACE, env=env, stdout=handle,
-                                stderr=subprocess.STDOUT, timeout=EVAL_TIMEOUT_MIN * 60)  # fmt: skip
+                                stderr=subprocess.STDOUT, timeout=timeout_min * 60)  # fmt: skip
     if result.returncode != 0:
-        raise RuntimeError(f"the run command exited {result.returncode}; see eval.log")
-    output_dir = Path(command.split("--output_dir", 1)[1].split()[0].lstrip("="))
-    scores = json.loads((output_dir / "scores.json").read_text())
-    shutil.copy(output_dir / "scores.json", out / "scores.json")
+        raise RuntimeError(f"the {name} command exited {result.returncode}; see {name}.log")
+    words = shlex.split(command)
+    return Path(words[words.index("--output_dir") + 1])
+
+
+def _run_eval(command: str, env: dict, out: Path) -> dict:
+    output_dir = _run_to_end("eval", command, env, out, EVAL_TIMEOUT_MIN)
+    for name in ("scores.json", "generations.jsonl"):
+        shutil.copy(output_dir / name, out / name)
+    scores = json.loads((out / "scores.json").read_text())
     return {"headline_deterministic": scores.get("headline_deterministic"), "hard_gates": scores.get("hard_gates")}
+
+
+def _run_belebele(command: str, env: dict, out: Path) -> dict:
+    output_dir = _run_to_end("belebele", command, env, out, BELEBELE_TIMEOUT_MIN)
+    shutil.copy(output_dir / "belebele.json", out / "belebele.json")
+    return json.loads((out / "belebele.json").read_text())
 
 
 def _run_train(command: str, env: dict, out: Path) -> dict:
@@ -110,18 +138,19 @@ def _run_train(command: str, env: dict, out: Path) -> dict:
                 process.wait(timeout=120)
 
 
-@app.function(image=rehearsal_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
-              timeout=(EVAL_TIMEOUT_MIN + TRAIN_TIMEOUT_MIN + 10) * 60)  # fmt: skip
-def rehearse_part(run: dict, track: str, hf_read: bool) -> dict:
+def _rehearse(run: dict, track: str, hf_read: bool, train: bool) -> dict:
     def body(out: Path) -> dict:
         _replace_workspace()
         commands = manifest_commands(WORKSPACE / "competition" / "submission.yaml")
+        commands["belebele"] = belebele_command(commands["eval"])
         hf_home = VOLUME_ROOT / "rehearsal" / run["run_name"] / "hf"
         env = judge_env(dict(os.environ), hf_home, _hf_token() if hf_read else None)
         result = {"commands": commands, "hf_read": hf_read}
         try:
             result["eval"] = _run_eval(commands["eval"], env, out)
-            result["train"] = _run_train(commands["train"], env, out)
+            result["belebele"] = _run_belebele(commands["belebele"], env, out)
+            if train:
+                result["train"] = _run_train(commands["train"], env, out)
         finally:
             shutil.rmtree(hf_home.parent, ignore_errors=True)
         return result
@@ -129,8 +158,22 @@ def rehearse_part(run: dict, track: str, hf_read: bool) -> dict:
     return _recorded(f"rehearsal/{track}", {**run, "track": track}, TRAINING_REF, body)
 
 
+@app.function(image=rehearsal_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
+              timeout=FUNCTION_TIMEOUT_MIN * 60)  # fmt: skip
+def rehearse_part(run: dict, track: str, hf_read: bool) -> dict:
+    return _rehearse(run, track, hf_read, train=True)
+
+
+@app.function(image=rehearsal_image, gpu="A100-80GB", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
+              timeout=FUNCTION_TIMEOUT_MIN * 60)  # fmt: skip
+def rehearse_eval_part(run: dict, track: str, hf_read: bool) -> dict:
+    return _rehearse(run, track, hf_read, train=False)
+
+
 @app.local_entrypoint()
-def rehearse(commit: str, ghrun: str, track: str, hf_read: str = "on") -> None:
+def rehearse(commit: str, ghrun: str, track: str, hf_read: str = "on", mode: str = "full") -> None:
+    if mode not in ("full", "eval"):
+        raise SystemExit("--mode is full or eval")
     run = _run(commit, ghrun, "rehearsal")
-    call = rehearse_part.spawn(run, track, hf_read == "on")
+    call = (rehearse_part if mode == "full" else rehearse_eval_part).spawn(run, track, hf_read == "on")
     print(json.dumps({"run_name": run["run_name"], "function_call_id": call.object_id}))  # noqa: T201
