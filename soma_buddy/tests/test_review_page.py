@@ -4,8 +4,6 @@ import json
 
 import pytest
 
-pytest.importorskip("lingua")
-
 from soma_buddy.review_checks import find_in_story, precheck, review_order  # noqa: E402
 from soma_buddy.review_consistency import cohen_kappa, consistency, report  # noqa: E402
 from soma_buddy.review_page import REPEAT_GAP, build_page, build_sequence  # noqa: E402

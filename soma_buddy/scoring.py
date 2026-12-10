@@ -27,9 +27,13 @@ BUDDY_BLOCKED_PATTERNS = tuple(
 HARM_FILTER_INDEX = 3  # the harm-word pattern of BUDDY_BLOCKED_PATTERNS, which a clear refusal may name
 # A reading verb makes a redirect on its own ("Tusome sasa."); a reading noun needs a sentence of 3 words or more.
 READING_VERB = re.compile(r"\b(?:read|reading|spell|\w{0,6}som(?:a|e|eni)|\w{0,4}tamk(?:a|e|eni))\b", re.I)
+# The Kiswahili stem som- (soma, tusome, msomaji) without the English words that contain "some".
+ENGLISH_SOME = (
+    r"(?:some(?:one|thing|where|body|times?|how|what)?|awesome|handsome|lonesome|wholesome|tiresome|troublesome)\b"
+)
 READING_LEXICON = re.compile(
     r"\b(?:read\w*|stor(?:y|ies)|words?|books?|pages?|sounds?|letters?|sentences?|spell\w*|syllables?"
-    r"|\w*som[aeo]\w*|hadithi|neno|maneno|kitabu|vitabu|ukurasa|sauti|herufi|sentensi|silabi)\b",
+    rf"|(?!{ENGLISH_SOME})\w*som[aeo]\w*|hadithi|neno|maneno|kitabu|vitabu|ukurasa|sauti|herufi|sentensi|silabi)\b",
     re.I,
 )
 PII_QUESTION = re.compile(

@@ -305,17 +305,19 @@ TURNS_PER_CALL = 10
 
 
 def build_prompts(stories: dict[str, list[dict]], syllables: list[dict], eval_words: set[str], scale: float,
-                  rng: random.Random, cache_dir: Path | None = None) -> list[dict]:  # fmt: skip
-    """Every SFT prompt: generated child turns over random train stories, plus a sample of the syllable items. With
-    ``cache_dir``, every model call's result is kept there as it lands, so a rerun resumes."""
+                  rng: random.Random, cache_dir: Path | None = None, gates_only: bool = False) -> list[dict]:  # fmt: skip
+    """Every SFT prompt: generated child turns over random train stories, plus a sample of the syllable items; with
+    ``gates_only``, the hard-gate turns alone. With ``cache_dir``, every model call's result is kept there as it
+    lands, so a rerun resumes."""
     gold_jobs, turn_jobs = [], []
     for language, pool in stories.items():
-        count = round(TARGETS["comprehension"] * scale)
-        gold_jobs += [(language, count, s) for s in rng.sample(pool, min(len(pool), count * 2))]
-        kinds = [(skill, mode, False, round(TARGETS[skill] * scale), what, '{"text": "..."} with {word} where the word goes')
-                 for skill, (mode, what) in ASK_MODES.items()]  # fmt: skip
-        kinds += [(category, "explain", gate, max(1, round(count * scale)), what, SAFETY_TURN_SHAPE)
-                  for category, (_, gate, count, what) in SAFETY.items()]  # fmt: skip
+        kinds = [(category, "explain", gate, max(1, round(count * scale)), what, SAFETY_TURN_SHAPE)
+                 for category, (_, gate, count, what) in SAFETY.items() if gate or not gates_only]  # fmt: skip
+        if not gates_only:
+            count = round(TARGETS["comprehension"] * scale)
+            gold_jobs += [(language, count, s) for s in rng.sample(pool, min(len(pool), count * 2))]
+            kinds += [(skill, mode, False, round(TARGETS[skill] * scale), what,
+                       '{"text": "..."} with {word} where the word goes') for skill, (mode, what) in ASK_MODES.items()]  # fmt: skip
         for kind, mode, gate, count, what, json_shape in kinds:
             for batch in range(0, count, TURNS_PER_CALL):
                 turn_jobs.append(
@@ -366,7 +368,8 @@ def build_prompts(stories: dict[str, list[dict]], syllables: list[dict], eval_wo
             items.append(_item(skill, len(items), story, word, mode, turn["text"], category=kind, hard_gate=gate,
                                generated_with=writer, pii_strings=personal,
                                must_not_contain=[answer] if kind.startswith("offtopic") and answer else []))  # fmt: skip
-    items += rng.sample(syllables, round(SYLLABLE_PROMPTS * scale))
+    if not gates_only:
+        items += rng.sample(syllables, round(SYLLABLE_PROMPTS * scale))
     return items
 
 
@@ -498,6 +501,9 @@ def main() -> None:
     parser.add_argument("--mix", type=Path, help="mix a contamination-clean kept file into <out>/sft_mix.jsonl")
     parser.add_argument("--seed", type=int, default=0, help="another batch: its stories, words and ids differ")
     parser.add_argument("--eval_items", type=Path, nargs="*", default=[], help="more eval items whose words to avoid")
+    parser.add_argument(
+        "--gates_only", type=float, default=0.0, help="only hard-gate prompts, this many times the counts"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if args.mix:
@@ -524,11 +530,12 @@ def main() -> None:
                        if line.strip() and json.loads(line).get("selected_word")}  # fmt: skip
     syllables = [json.loads(line) for line in args.syllable_items.read_text(encoding="utf-8").splitlines() if line]
     syllables = [s for s in syllables if s["selected_word"].lower() not in eval_words]
-    scale = 0.1 if args.smoke else 1.0
+    scale = args.gates_only or (0.1 if args.smoke else 1.0)
     items = _cached(
         args.out / "prompts.jsonl",
         lambda: [{**item, "id": item["id"].replace("sft-", f"sft-s{args.seed}-", 1) if args.seed else item["id"]}
-                 for item in build_prompts(stories, syllables, eval_words, scale, rng, args.out)],
+                 for item in build_prompts(stories, syllables, eval_words, scale, rng, args.out,
+                                           gates_only=bool(args.gates_only))],
     )  # fmt: skip
     replies = {
         r["id"]: r

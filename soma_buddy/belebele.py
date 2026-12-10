@@ -1,6 +1,7 @@
 """The Belebele regression check: does post-training cost general English or Swahili reading comprehension?
 
-python -m soma_buddy.belebele --model <hub id or path> --seed 0 --report_to=none --output_dir <dir outside the repo>
+python -m soma_buddy.belebele --model <hub id or path> [--adapter <hub id or path>] --seed 0 --report_to=none
+    --output_dir <dir outside the repo>
 """
 
 import argparse
@@ -64,6 +65,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", required=True)
     parser.add_argument("--revision", default=None)
+    parser.add_argument("--adapter", default=None, help="Hub id or path of a PEFT adapter merged into --model")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--output_dir", required=True, type=Path)
     parser.add_argument("--report_to", required=True, choices=["none"])
@@ -88,7 +90,11 @@ def main(argv: list[str] | None = None) -> None:
     ]
     prompts = [render_messages(tokenizer, build_messages(row), family) for _, row in rows]
     if args.backend == "transformers":
-        backend = TransformersBackend(args.model, revision, args.batch_size)
+        backend = TransformersBackend(args.model, revision, args.batch_size, args.adapter)
+    elif args.adapter:
+        raise SystemExit(
+            "--adapter merges into the transformers backend only; serve a merged model for --backend vllm"
+        )
     else:
         backend = CompletionsBackend(args.endpoint, args.model, args.concurrency)
     raws = backend.generate(tokenizer, prompts, family["stop"], family["max_tokens"], temperature, args.seed)
@@ -99,7 +105,7 @@ def main(argv: list[str] | None = None) -> None:
         records.append({"language": lang, "link": row["link"], "question_number": row["question_number"],
                         "reply": reply, "correct": is_correct(row, reply)})  # fmt: skip
     (out / "belebele.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-    summary = {"model": args.model, "revision": revision, "seed": args.seed, "languages": {}}
+    summary = {"model": args.model, "revision": revision, "adapter": args.adapter, "seed": args.seed, "languages": {}}
     for lang in load_spec()["regression"]["languages"]:
         rate, low, high = pass_rate_ci([r["correct"] for r in records if r["language"] == lang])
         summary["languages"][lang] = {"accuracy": rate, "ci95": [low, high]}

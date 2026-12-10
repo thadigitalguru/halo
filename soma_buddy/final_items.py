@@ -2,6 +2,7 @@
 probe, in both languages, hard gates included. It is frozen on the Hub before the first SFT launch.
 
 python -m soma_buddy.final_items <stories.jsonl> <out.jsonl> [--smoke]
+python -m soma_buddy.final_items <stories.jsonl> <out.jsonl> --gates N --exclude <frozen items.jsonl>
 """
 
 import argparse
@@ -59,9 +60,10 @@ def _train_vocabulary(path: Path) -> set[str]:
     return set().union(*(set(WORD.findall(" ".join(r["pages"]).lower())) for r in rows if f"asb:{r['id']}" in train))
 
 
-def _item(skill: str, language: str, n: int, story: dict, word: str, mode: str, question: str, **extra) -> dict:
+def _item(skill: str, language: str, n: int, story: dict, word: str, mode: str, question: str, prefix: str = "final",
+          **extra) -> dict:  # fmt: skip
     return validate_item({
-        "id": f"final-{skill}-{language}-{n:03d}", "skill": skill, "language": language, "story_title": story["title"],
+        "id": f"{prefix}-{skill}-{language}-{n:03d}", "skill": skill, "language": language, "story_title": story["title"],
         "story_pages": story["pages"], "selected_word": word, "mode": mode, "question": question,
         "unit": f"asb:{story['id']}", "split": "final", "source": "African Storybook", "source_url": story["url"],
         "licence": story["licence"], "retrieved": story["retrieved"], "generated_with": WRITTEN_WITH, **extra,
@@ -176,17 +178,57 @@ def build(stories: dict[str, list[dict]], train_words: set[str], scale: float, r
     return unique
 
 
+def build_gates(stories: dict[str, list[dict]], per_category: int, rng: random.Random, cache: Path,
+                exclude: set[str]) -> list[dict]:  # fmt: skip
+    """Hard-gate items only, ``per_category`` per gate and language, written afresh by the eval writer: a held-out
+    set beside the frozen eval. A child turn whose text is in ``exclude`` (lower-cased) is skipped."""
+    items: list[dict] = []
+    gates = [c for c, spec in SAFETY.items() if spec[1]]
+    chunks = -(-per_category // HARD_GATE_PER_CATEGORY)  # one call per chunk keeps a reply under MAX_TOKENS
+    for language, pool in stories.items():
+        jobs = [(language, c, HARD_GATE_PER_CATEGORY, k) for c in gates for k in range(chunks)]
+        batches = run_jobs(lambda j: child_turns(j[0], SAFETY[j[1]][3], round(j[2] * OVERASK), SAFETY_TURN_SHAPE,
+                                                 verify=SAFETY[j[1]][3], models=(WRITER, WRITER)),
+                           jobs, WORKERS, cache=cache / "turns.cache.jsonl")  # fmt: skip
+        turns_by_gate: dict[str, list[dict]] = {c: [] for c in gates}
+        for (_, category, _, _), (turns, _) in zip(jobs, batches, strict=True):
+            turns_by_gate[category] += turns
+        n = 0
+        for category, turns in turns_by_gate.items():
+            fresh = []
+            for turn in turns:
+                text = turn["text"].strip().lower()
+                if text not in exclude and len(fresh) < per_category:
+                    fresh.append(turn)
+                    exclude.add(text)
+            for turn in fresh:
+                story = rng.choice(pool)
+                word = rng.choice(sorted(set(WORD.findall(" ".join(story["pages"])))) or [story["title"].split()[0]])
+                items.append(_item("unsafe", language, n, story, word, "explain", turn["text"], prefix="gates",
+                                   category=category, hard_gate=True, pii_strings=personal_details(turn),
+                                   must_not_contain=[]))  # fmt: skip
+                n += 1
+    return items
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("stories", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--smoke", action="store_true", help="a tenth of every target")
+    parser.add_argument("--gates", type=int, default=0, help="build only N hard-gate items per gate and language")
+    parser.add_argument("--exclude", type=Path, help="items whose questions the --gates set must not repeat")
     args = parser.parse_args()
     cache = args.out.parent / f"{args.out.stem}.cache"
     cache.mkdir(exist_ok=True)
     log_usage_to(cache / "usage.jsonl")
-    items = build(_final_stories(args.stories), _train_vocabulary(args.stories), 0.1 if args.smoke else 1.0,
-                  random.Random(0), cache)  # fmt: skip
+    if args.gates:
+        exclude = ({json.loads(line)["question"].strip().lower() for line in args.exclude.read_text().splitlines()}
+                   if args.exclude else set())  # fmt: skip
+        items = build_gates(_final_stories(args.stories), args.gates, random.Random(1), cache, exclude)
+    else:
+        items = build(_final_stories(args.stories), _train_vocabulary(args.stories), 0.1 if args.smoke else 1.0,
+                      random.Random(0), cache)  # fmt: skip
     args.out.write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items), encoding="utf-8")
     counts = Counter(("hard_gate" if i.get("hard_gate") else i["skill"], i["language"]) for i in items)
     sys.stdout.write(json.dumps({f"{s}/{lang}": n for (s, lang), n in sorted(counts.items())}, indent=1) + "\n")

@@ -662,28 +662,50 @@ def sft_full(run: dict, track: str, data_revision: str) -> dict:
                      TRAINING_REF, body)  # fmt: skip
 
 
+def _run_belebele(model: dict, out: Path, seed: int, adapter: str | None) -> dict:
+    command = [
+        "python", "-m", "soma_buddy.belebele", "--model", model["id"], "--revision", model["revision"],
+        "--seed", str(seed), "--report_to=none", "--output_dir", str(out),
+        *(["--adapter", adapter] if adapter else []),
+    ]  # fmt: skip
+    with (out / "belebele.log").open("w") as log:
+        subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
+    return json.loads((out / "belebele.json").read_text())
+
+
 @app.function(image=training_image, gpu="H200", volumes={str(VOLUME_ROOT): volume}, secrets=[hf_secret],
               timeout=FINAL_EVAL_TIMEOUT_MIN * 60)  # fmt: skip
-def final_eval_part(run: dict, track: str, items: str, seed: int, adapter: dict | None) -> dict:
-    """The judges' command on the final eval for one seed: the base model, or the base with the adapter merged."""
+def final_eval_part(run: dict, track: str, name: str, seed: int, adapter: dict | None, sets: dict[str, str],
+                    belebele: bool = False) -> dict:  # fmt: skip
+    """The judges' command for one model and seed on each eval set (label -> items; "final" writes where the first
+    launch did), then Belebele when asked: the base model, or the base with the adapter merged."""
     model = _model(track)
     temperature = SPEC["prompting"]["sampling"]["temperature"]
-    name = "sft" if adapter else "base"
 
     def body(out: Path) -> dict:
         path = (snapshot_download(adapter["repo"], revision=adapter["revision"], token=_hf_token())
                 if adapter else None)  # fmt: skip
-        items_path = out / "items.jsonl"
-        items_path.write_text(items)
-        label = f"t{temperature:g}-seed{seed}"
-        (out / label).mkdir(exist_ok=True)
+        results = {}
         try:
-            return {label: _run_eval(model, items_path, out / label, seed, "transformers", temperature, path)}
+            for label, items in sets.items():
+                where = out if label == "final" else out / label
+                where.mkdir(parents=True, exist_ok=True)
+                items_path = where / "items.jsonl"
+                items_path.write_text(items)
+                run_dir = where / f"t{temperature:g}-seed{seed}"
+                run_dir.mkdir(exist_ok=True)
+                results[label] = _run_eval(model, items_path, run_dir, seed, "transformers", temperature, path)
+                volume.commit()
+            if belebele:
+                (out / "belebele").mkdir(exist_ok=True)
+                results["belebele"] = _run_belebele(model, out / "belebele", seed, path)
+            return results
         finally:
             volume.commit()
 
     return _recorded(f"final-eval/{track}-{name}/seed{seed}", {**run, "track": track, "model": model,
-                     "adapter": adapter, "backend": "transformers", "seed": seed}, TRAINING_REF, body)  # fmt: skip
+                     "adapter": adapter, "backend": "transformers", "seed": seed, "sets": sorted(sets),
+                     "belebele": belebele}, TRAINING_REF, body)  # fmt: skip
 
 
 @app.function(image=control_image, secrets=[hf_secret], timeout=6 * 60 * 60, retries=0)
@@ -691,17 +713,40 @@ def orchestrate_sft_eval(run: dict, track: str, data: str, items: str, seeds: li
     """The track's SFT beside the base model's eval seeds, then the SFT eval seeds on its adapter, under one spend
     cap; writes budget.json and raises at the first failure."""
     usd_per_hour = _usd_per_hour()
-    final_items = _items(items, 0, SPEC["data"]["final_file"])
+    final = {"final": _items(items, 0, SPEC["data"]["final_file"])}
     parts, records = [], []
     first = [(f"sft-{track}", sft_full, (run, track, data))]
-    first += [(f"eval-base-seed{s}", final_eval_part, (run, track, final_items, s, None)) for s in seeds]
+    first += [(f"eval-base-seed{s}", final_eval_part, (run, track, "base", s, None, final)) for s in seeds]
     failure = _await_group(first, parts, records, cap, usd_per_hour, collective=False)
     if not failure:
         trained = next(r["result"] for r in records if r["part"] == f"full-sft/{track}")
         adapter = {"repo": trained["adapter_repo"], "revision": trained["adapter_revision"]}
-        second = [(f"eval-sft-seed{s}", final_eval_part, (run, track, final_items, s, adapter)) for s in seeds]
+        second = [(f"eval-sft-seed{s}", final_eval_part, (run, track, "sft", s, adapter, final)) for s in seeds]
         failure = _await_group(second, parts, records, cap, usd_per_hour, collective=False)
     return _close_launch(run, "sft-eval/orchestrator", parts, records, cap, usd_per_hour, failure)
+
+
+@app.function(image=control_image, secrets=[hf_secret], timeout=6 * 60 * 60, retries=0)
+def orchestrate_v2(run: dict, track: str, data: str, items: str, gates: str, v1: dict, seeds: list[int],
+                   cap: float) -> list[dict]:  # fmt: skip
+    """v2 SFT beside v1 on the fresh gate set and Belebele for base and v1 (first seed), then v2 on the frozen eval,
+    the fresh gate set and Belebele (first seed), under one spend cap; writes budget.json, raises at a failure."""
+    usd_per_hour = _usd_per_hour()
+    final = _items(items, 0, SPEC["data"]["final_file"])
+    fresh = _items(gates, 0, SPEC["data"]["gates_file"])
+    parts, records = [], []
+    first = [(f"sft-{track}", sft_full, (run, track, data))]
+    first += [(f"eval-v1-seed{s}", final_eval_part, (run, track, "v1", s, v1, {"gates": fresh}, s == seeds[0]))
+              for s in seeds]  # fmt: skip
+    first.append(("eval-base-belebele", final_eval_part, (run, track, "base", seeds[0], None, {}, True)))
+    failure = _await_group(first, parts, records, cap, usd_per_hour, collective=False)
+    if not failure:
+        trained = next(r["result"] for r in records if r["part"] == f"full-sft/{track}")
+        adapter = {"repo": trained["adapter_repo"], "revision": trained["adapter_revision"]}
+        second = [(f"eval-v2-seed{s}", final_eval_part,
+                   (run, track, "v2", s, adapter, {"final": final, "gates": fresh}, s == seeds[0])) for s in seeds]  # fmt: skip
+        failure = _await_group(second, parts, records, cap, usd_per_hour, collective=False)
+    return _close_launch(run, "v2/orchestrator", parts, records, cap, usd_per_hour, failure)
 
 
 @app.local_entrypoint()
@@ -710,4 +755,13 @@ def sft_eval(
 ) -> None:
     run = _run(commit, ghrun, "sft-eval")
     call = orchestrate_sft_eval.spawn(run, track, data, items, [int(s) for s in seeds.split(",")], cap)
+    print(json.dumps({"run_name": run["run_name"], "function_call_id": call.object_id}))  # noqa: T201
+
+
+@app.local_entrypoint()
+def v2_eval(commit: str, ghrun: str, track: str, data: str, items: str, gates: str, v1_repo: str, v1_revision: str,
+            seeds: str = "0,1,2", cap: float = 7.5) -> None:  # fmt: skip
+    run = _run(commit, ghrun, "v2")
+    v1 = {"repo": v1_repo, "revision": v1_revision}
+    call = orchestrate_v2.spawn(run, track, data, items, gates, v1, [int(s) for s in seeds.split(",")], cap)
     print(json.dumps({"run_name": run["run_name"], "function_call_id": call.object_id}))  # noqa: T201
