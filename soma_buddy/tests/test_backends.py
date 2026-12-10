@@ -1,4 +1,5 @@
-"""merge_adapter: a trained adapter merges, and one that attaches no trained weight is refused."""
+"""merge_adapter: a trained adapter merges at the requested revision, and one that attaches no trained weight is
+refused."""
 
 import pytest
 
@@ -38,3 +39,17 @@ def test_an_adapter_with_no_trained_weight_is_refused(tmp_path):
     _save_adapter(tmp_path, trained=False)
     with pytest.raises(ValueError, match="no trained LoRA weight"):
         merge_adapter(_tiny(), str(tmp_path))
+
+
+def test_the_adapter_revision_reaches_the_hub_download(tmp_path, monkeypatch):
+    _save_adapter(tmp_path, trained=True)
+    seen = {}
+    load = peft.PeftModel.from_pretrained
+
+    def recording(model, adapter, **kwargs):
+        seen.update(kwargs)
+        return load(model, adapter)
+
+    monkeypatch.setattr(peft.PeftModel, "from_pretrained", recording)
+    merge_adapter(_tiny(), str(tmp_path), "06ac1c8387be2cb7132c770775da6721de48cf10")
+    assert seen["revision"] == "06ac1c8387be2cb7132c770775da6721de48cf10"

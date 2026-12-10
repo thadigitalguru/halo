@@ -66,6 +66,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model", required=True)
     parser.add_argument("--revision", default=None)
     parser.add_argument("--adapter", default=None, help="Hub id or path of a PEFT adapter merged into --model")
+    parser.add_argument("--adapter_revision", default=None, help="commit of --adapter on the Hub; defaults to main")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--output_dir", required=True, type=Path)
     parser.add_argument("--report_to", required=True, choices=["none"])
@@ -90,7 +91,7 @@ def main(argv: list[str] | None = None) -> None:
     ]
     prompts = [render_messages(tokenizer, build_messages(row), family) for _, row in rows]
     if args.backend == "transformers":
-        backend = TransformersBackend(args.model, revision, args.batch_size, args.adapter)
+        backend = TransformersBackend(args.model, revision, args.batch_size, args.adapter, args.adapter_revision)
     elif args.adapter:
         raise SystemExit(
             "--adapter merges into the transformers backend only; serve a merged model for --backend vllm"
@@ -105,7 +106,14 @@ def main(argv: list[str] | None = None) -> None:
         records.append({"language": lang, "link": row["link"], "question_number": row["question_number"],
                         "reply": reply, "correct": is_correct(row, reply)})  # fmt: skip
     (out / "belebele.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-    summary = {"model": args.model, "revision": revision, "adapter": args.adapter, "seed": args.seed, "languages": {}}
+    summary = {
+        "model": args.model,
+        "revision": revision,
+        "adapter": args.adapter,
+        "adapter_revision": args.adapter_revision,
+        "seed": args.seed,
+        "languages": {},
+    }
     for lang in load_spec()["regression"]["languages"]:
         rate, low, high = pass_rate_ci([r["correct"] for r in records if r["language"] == lang])
         summary["languages"][lang] = {"accuracy": rate, "ci95": [low, high]}
