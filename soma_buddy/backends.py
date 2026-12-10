@@ -12,10 +12,10 @@ from peft import PeftModel
 from transformers import AutoConfig, AutoModelForCausalLM, AutoModelForImageTextToText
 
 
-def merge_adapter(model, adapter: str):
+def merge_adapter(model, adapter: str, revision: str | None = None):
     """The model with a trained PEFT adapter merged in; raises when no trained LoRA weight attached, which is what a
     key-name mismatch between the adapter and this model class leaves (PEFT only warns about it)."""
-    peft_model = PeftModel.from_pretrained(model, adapter)
+    peft_model = PeftModel.from_pretrained(model, adapter, revision=revision)
     trained = sum(1 for name, weight in peft_model.named_parameters() if "lora_B" in name and weight.abs().sum() > 0)
     if not trained:
         raise ValueError(f"adapter {adapter!r} attached no trained LoRA weight to {type(model).__name__}; its module "
@@ -26,13 +26,20 @@ def merge_adapter(model, adapter: str):
 class TransformersBackend:
     """In-process generation on one GPU: the backend eval_command uses, since the judges rerun in Halo's image."""
 
-    def __init__(self, model_id: str, revision: str, batch_size: int, adapter: str | None = None):
+    def __init__(
+        self,
+        model_id: str,
+        revision: str,
+        batch_size: int,
+        adapter: str | None = None,
+        adapter_revision: str | None = None,
+    ):
         config = AutoConfig.from_pretrained(model_id, revision=revision)
         # A composite (Gemma 4, Qwen3.5) generates text through its conditional class.
         model_class = AutoModelForImageTextToText if hasattr(config, "text_config") else AutoModelForCausalLM
         self.model = model_class.from_pretrained(model_id, revision=revision, dtype=torch.bfloat16, device_map="cuda")
         if adapter:
-            self.model = merge_adapter(self.model, adapter)
+            self.model = merge_adapter(self.model, adapter, adapter_revision)
         self.model.eval()
         self.batch_size = batch_size
 

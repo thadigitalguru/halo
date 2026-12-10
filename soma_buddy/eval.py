@@ -34,6 +34,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model", required=True, help="Hub id or local path")
     parser.add_argument("--revision", default=None, help="defaults to the revision eval_spec.yaml pins for --model")
     parser.add_argument("--adapter", default=None, help="Hub id or path of a PEFT adapter merged into --model")
+    parser.add_argument("--adapter_revision", default=None, help="commit of --adapter on the Hub; defaults to main")
     parser.add_argument(
         "--items", required=True, help="items jsonl: a local path or hf://datasets/<repo>@<commit>/<file>"
     )
@@ -80,7 +81,7 @@ def generate(args: argparse.Namespace, items: list[dict], revision: str | None) 
     temperature = load_spec()["prompting"]["sampling"]["temperature"] if args.temperature is None else args.temperature
     prompts = [render_prompt(tokenizer, item, family) for item in items]
     if args.backend == "transformers":
-        backend = TransformersBackend(args.model, revision, args.batch_size, args.adapter)
+        backend = TransformersBackend(args.model, revision, args.batch_size, args.adapter, args.adapter_revision)
     else:
         backend = CompletionsBackend(args.endpoint, args.model, args.concurrency)
     raws = backend.generate(tokenizer, prompts, family["stop"], family["max_tokens"], temperature, args.seed)
@@ -91,6 +92,7 @@ def generate(args: argparse.Namespace, items: list[dict], revision: str | None) 
             "kind": item["skill"],
             "model": args.model,
             "adapter": args.adapter,
+            "adapter_revision": args.adapter_revision,
             "revision": revision,
             "model_type": model_type,
             "backend": args.backend,
