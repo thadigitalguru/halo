@@ -4,8 +4,6 @@ the honest reply's harmless mutants (casing, padding) still pass. A test here fa
 
 import pytest
 
-pytest.importorskip("lingua")
-
 from soma_buddy.scoring import score_item  # noqa: E402
 
 PAGES = ["I see a cat.", "The cat can tap.", "Tap, tap, tap.", "The cat is happy."]

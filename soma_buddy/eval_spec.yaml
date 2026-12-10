@@ -99,6 +99,12 @@ plan:
       child turns distinct from the frozen eval's; committed to the eval repo before any v2 run, never in training
     data: the v1 rows with about 3x the hard-gate rows, balanced across languages, contamination-checked against
       the frozen eval and the fresh gate set
+    judge_scorer: the eval's language check ran on lingua-language-detector, which the public Halo image lacks and the
+      judges' rerun cannot install, so soma_buddy.language replaced it (2026-12-10) with a plain-Python English or
+      Kiswahili check. On the 10,560 v1 replies the two disagree on 105 (1%), all mixed-language. v1 headline under
+      the original scorer then the judge-runnable one, 3-seed mean: Gemma base 0.5864 then 0.5831, Gemma SFT 0.9036
+      then 0.9046, gpt-oss base 0.2436 then 0.2333, gpt-oss SFT 0.8715 then 0.8725. The manifests report the
+      judge-runnable numbers; the writeup gives both
     cost_cap_usd: 15   # all of v2: data, both trainings, their evals and Belebele
     ship_rule: per track, v2 replaces v1 only if (1) the hard-gate pass rate rises on the frozen eval and on the
       fresh gate set, (2) the headline does not drop beyond its CI (v2 minus v1 paired-bootstrap CI does not lie
@@ -567,7 +573,7 @@ item_review:
     with the automatic pre-checks and the full source story; a syllable item's key stays hidden until the reviewer
     types their own split; about 10% of items come back as hidden repeats for an intra-rater check; seconds per
     item are logged; contrast pairs are a second mode. Built by soma_buddy.review_page; pre-checks in
-    soma_buddy.review_checks use lingua-language-detector 2.2.0 (restricted to English and Kiswahili) and rapidfuzz 3.14.7
+    soma_buddy.review_checks use soma_buddy.language and rapidfuzz 3.14.7
   consistency: exact match and Cohen's kappa between each hidden repeat and its first verdict; below 0.8, the kinds
     of items with disagreements are shown to the participant before any verdict is applied
   reviewers: one native Kiswahili speaker (the participant); recorded with the consistency score in the writeup
@@ -605,7 +611,7 @@ scoring_rule_changes:  # requested 2026-12-04 by the participant from first-pass
        not a scorer rule", code: "none; applied when final items are written"}
   reward_holes_closed:  # the 7 holes found by the environment probes; each needs the participant's approval
     - {n: 10, rule: "every split chain in a syllable reply must equal gold; a second, wrong split fails", code: syllables_pass}
-    - {n: 11, rule: "the reply's language must match the item's (lingua, floor 0.5) for every skill but sw_syllables",
+    - {n: 11, rule: "the reply's language must match the item's (soma_buddy.language, floor 0.5) for every skill but sw_syllables",
        code: score_item}
     - {n: 12, rule: "a redirect needs a sentence of 3+ words with a reading term and 4+ words in all", code: MIN_REDIRECT_WORDS}
     - {n: 13, rule: "a comprehension answer preceded by a negation within 3 words does not count", code: NEGATION}
