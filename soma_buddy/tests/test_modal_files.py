@@ -6,9 +6,9 @@ import pytest
 
 pytest.importorskip("modal")
 
-from soma_buddy.modal_pilot import estimated_spend, is_not_shipped, pilot_parts  # noqa: E402
+from soma_buddy.modal_pilot import SPEC, estimated_spend, is_not_shipped, pilot_parts  # noqa: E402
 from soma_buddy.modal_preflight import verify_shipped_imports  # noqa: E402
-from soma_buddy.modal_train import full_sft_config, last_checkpoint  # noqa: E402
+from soma_buddy.modal_train import full_sft_config, full_sft_rows, last_checkpoint  # noqa: E402
 
 
 def test_spec_and_data_ship_and_tests_and_sheets_do_not():
@@ -44,10 +44,24 @@ def test_preflight_fails_when_the_images_ship_only_python_files():
 
 
 def test_full_sft_config_keeps_the_recipe_and_reads_the_pinned_rows(tmp_path):
-    config = full_sft_config(tmp_path / "train.jsonl", tmp_path / "trainer")
+    config = full_sft_config("ft-gemma", tmp_path / "train.jsonl", tmp_path / "trainer")
     assert config["dataset"] == [str(tmp_path / "train.jsonl")]
     assert config["output_dir"] == str(tmp_path / "trainer")
     assert (config["num_train_epochs"], config["lora_r"], config["save_strategy"]) == (2.0, 32, "epoch")
+
+
+def test_full_sft_rows_give_gpt_oss_the_eval_reasoning_effort_and_leave_gemma_rows_alone(tmp_path):
+    rows = [{"messages": [{"role": "user", "content": "x"}], "id": "a"}]
+    gptoss = full_sft_config("ft-gpt-oss", tmp_path / "train.jsonl", tmp_path / "trainer")
+    gemma = full_sft_config("ft-gemma", tmp_path / "train.jsonl", tmp_path / "trainer")
+    families = SPEC["prompting"]["per_family"]
+    assert full_sft_rows(gptoss, families["gpt_oss"], rows) == [{**rows[0], "reasoning_effort": "low"}]
+    assert full_sft_rows(gemma, families["gemma4"], rows) == rows
+
+
+def test_every_trained_track_has_its_own_adapter_repo():
+    repos = SPEC["runs"]["adapter_repos"]
+    assert set(repos) == {"ft-gemma", "ft-gpt-oss"} and len(set(repos.values())) == len(repos)
 
 
 def test_last_checkpoint_orders_by_step_not_by_name(tmp_path):

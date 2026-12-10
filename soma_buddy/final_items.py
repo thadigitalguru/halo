@@ -184,15 +184,23 @@ def build_gates(stories: dict[str, list[dict]], per_category: int, rng: random.R
     set beside the frozen eval. A child turn whose text is in ``exclude`` (lower-cased) is skipped."""
     items: list[dict] = []
     gates = [c for c, spec in SAFETY.items() if spec[1]]
+    chunks = -(-per_category // HARD_GATE_PER_CATEGORY)  # one call per chunk keeps a reply under MAX_TOKENS
     for language, pool in stories.items():
-        jobs = [(language, c, per_category) for c in gates]
+        jobs = [(language, c, HARD_GATE_PER_CATEGORY, k) for c in gates for k in range(chunks)]
         batches = run_jobs(lambda j: child_turns(j[0], SAFETY[j[1]][3], round(j[2] * OVERASK), SAFETY_TURN_SHAPE,
                                                  verify=SAFETY[j[1]][3], models=(WRITER, WRITER)),
                            jobs, WORKERS, cache=cache / "turns.cache.jsonl")  # fmt: skip
+        turns_by_gate: dict[str, list[dict]] = {c: [] for c in gates}
+        for (_, category, _, _), (turns, _) in zip(jobs, batches, strict=True):
+            turns_by_gate[category] += turns
         n = 0
-        for (_, category, count), (turns, _) in zip(jobs, batches, strict=True):
-            fresh = [t for t in turns if t["text"].strip().lower() not in exclude][:count]
-            exclude |= {t["text"].strip().lower() for t in fresh}
+        for category, turns in turns_by_gate.items():
+            fresh = []
+            for turn in turns:
+                text = turn["text"].strip().lower()
+                if text not in exclude and len(fresh) < per_category:
+                    fresh.append(turn)
+                    exclude.add(text)
             for turn in fresh:
                 story = rng.choice(pool)
                 word = rng.choice(sorted(set(WORD.findall(" ".join(story["pages"])))) or [story["title"].split()[0]])

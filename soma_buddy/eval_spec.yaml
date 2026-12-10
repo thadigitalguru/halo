@@ -683,11 +683,14 @@ data:
   repo: ntimama2/soma-buddy-eval   # private until the cutoff, then public as finetune.eval_data
   pilot_file: pilot/pilot.jsonl
   final_file: final/final_items.jsonl
+  gates_file: gates/gate_items.jsonl   # the fresh held-out hard-gate set (plan.v2.fresh_gates)
 runs:
   repo: ntimama2/soma-buddy-runs   # private; every Modal run uploads its outputs and run.json here
   train_repo: ntimama2/soma-buddy-train   # private; the SFT rows at sft/train.jsonl
   sft_file: sft/train.jsonl
-  adapter_repo: ntimama2/soma-buddy-gemma-sft   # private; each full SFT launch pushes its last epoch's adapter
+  adapter_repos:   # private; each full SFT launch pushes its last epoch's adapter to its track's repo
+    ft-gemma: ntimama2/soma-buddy-gemma-sft
+    ft-gpt-oss: ntimama2/soma-buddy-gptoss-sft
   modal_secret: huggingface-secret   # Modal secret (workspace ntimama2, env main) holding HF_TOKEN; the launch preflight checks it exists
   launch: a push of ops/launch.yaml to the ops branch; .github/workflows/modal-launch.yml runs modal run --detach
   run_json: git commit, GitHub Actions run URL, image reference and digest, model id and revision, seeds, backend,
