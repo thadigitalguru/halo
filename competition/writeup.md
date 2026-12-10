@@ -155,6 +155,8 @@ Drop `--adapter` and `--adapter_revision` to score a base model. Belebele: `pyth
   policies to keep. We have no cost figure for these calls.
 - Hugging Face hosts the datasets, the adapters, this writeup and the demo Space, an A100 that sleeps after 15 idle
   minutes. Cost: the demo bills $2.50 per running hour and has not run yet, and the rest is free.
+- Lovable hosts a results page with sample conversations in both languages, built by the team lead:
+  https://soma-swahili-story-buddy.lovable.app.
 - Claude Code wrote the code with the team lead; the session trajectories, scanned with trufflehog and redacted,
   are at ntimama2/soma-buddy-trajectories.
 
