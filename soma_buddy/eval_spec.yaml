@@ -116,6 +116,11 @@ plan:
         0.0316); Belebele v2 minus v1 en 0.00 (CI 0.00 to 0.00), sw -0.01 (CI -0.03 to 0.00). The original scorer
         gives the same verdict (headline CI -0.0009 to 0.0295). Runs 20261209T221417Z-sft-eval-1caf727e (v1) and
         20261210T044420Z-v2-80b30747; adapter revision 76088656"
+      ft-gpt-oss: "v2 ships (2026-12-10 05:25 UTC). Judge-runnable scorer, v1 then v2: frozen gates 0.3667 then
+        0.7208, fresh gates 0.3317 then 0.7483, headline 0.8725 then 0.8883 (v2 minus v1 0.0158, CI 0.0004 to
+        0.0318); Belebele v2 minus v1 en 0.00 (CI -0.03 to 0.03), sw 0.01 (CI -0.06 to 0.08). The original scorer
+        gives the same verdict (headline CI 0.0021 to 0.0335). Runs 20261209T223903Z-sft-eval-5c2fa6a4 (v1) and
+        20261210T044721Z-v2-3d7260ba; adapter revision d302c224"
   scope_cut: decided 2026-12-03 before any pilot result; if the pilot has not finished on all tracks by
     2026-12-05 12:00 UTC, ft-hf is dropped and ft-gemma and ft-gpt-oss continue; the cut is logged under changes
   budget:
