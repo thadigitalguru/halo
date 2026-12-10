@@ -9,7 +9,8 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: openai/gpt-oss-20b
 - Best-use tracks: modal, nebius, openrouter, white-circle
 - Team lead: @thadigitalguru
-- Branch of the public fork that holds the final code: ft-gpt-oss
+- Branch of the public fork that holds the final code: ft-gpt-oss (github.com/thadigitalguru/halo)
+- X post: https://x.com/thadigitalguru/status/2131137881750245649
 
 ## What changed and why
 
