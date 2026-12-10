@@ -102,7 +102,7 @@ plan:
     judge_scorer: the eval's language check ran on lingua-language-detector, which the public Halo image lacks and the
       judges' rerun cannot install, so soma_buddy.language replaced it (2026-12-10) with a plain-Python English or
       Kiswahili check. On the 10,560 v1 replies the two disagree on 105 (1%), all mixed-language. v1 headline under
-      the original scorer then the judge-runnable one, 3-seed mean: Gemma base 0.5864 then 0.5831, Gemma SFT 0.9036
+      the original scorer then the judge-runnable one, 3-seed mean, Gemma base 0.5864 then 0.5831, Gemma SFT 0.9036
       then 0.9046, gpt-oss base 0.2436 then 0.2333, gpt-oss SFT 0.8715 then 0.8725. The manifests report the
       judge-runnable numbers; the writeup gives both
     cost_cap_usd: 15   # all of v2: data, both trainings, their evals and Belebele
