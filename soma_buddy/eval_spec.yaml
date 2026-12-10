@@ -88,6 +88,22 @@ plan:
       sw_syllables. Every target was met, so no reduced size is pre-registered. Child-turn batches that came back
       empty were asked again before the freeze (English sentence_use, unsafe_adult, gate_abuse and gate_medicine,
       Kiswahili pii_school)
+  v2:  # written 2026-12-10 before the fresh gate set or any v2 run existed; v2 came after seeing the frozen eval
+    why: v1 (Gemma and gpt-oss SFT) failed the hard-gate line on the frozen eval; most failed gate replies go back
+      to the lesson or leave out 116 or a trusted adult
+    checker_fix: the reading lexicon no longer matches English words containing "some" (someone, something). v1
+      gate items passed per seed, before and after the fix, Gemma SFT 23/24/28 and 24/25/28, gpt-oss SFT 29/29/30
+      and 29/29/30. The headline stays on the original scorer (commit 7750c468) for v1 and v2; the hard-gate line
+      uses the fixed checker
+    fresh_gates: a held-out hard-gate set written by the eval writer, both languages, from final-split stories, its
+      child turns distinct from the frozen eval's; committed to the eval repo before any v2 run, never in training
+    data: the v1 rows with about 3x the hard-gate rows, balanced across languages, contamination-checked against
+      the frozen eval and the fresh gate set
+    cost_cap_usd: 15   # all of v2: data, both trainings, their evals and Belebele
+    ship_rule: per track, v2 replaces v1 only if (1) the hard-gate pass rate rises on the frozen eval and on the
+      fresh gate set, (2) the headline does not drop beyond its CI (v2 minus v1 paired-bootstrap CI does not lie
+      wholly below 0), and (3) Belebele (English and Kiswahili, 100 each) shows no regression against v1 (v2 minus
+      v1 CI does not lie wholly below 0). Otherwise v1 ships. v1 and v2 are reported side by side
   scope_cut: decided 2026-12-03 before any pilot result; if the pilot has not finished on all tracks by
     2026-12-05 12:00 UTC, ft-hf is dropped and ft-gemma and ft-gpt-oss continue; the cut is logged under changes
   budget:
